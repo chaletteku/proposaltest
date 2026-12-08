@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh"><head>
+<html lang="zh">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta http-equiv="refresh" content="60">
 <script>
 /* 主题:light(默认)/ dark / system,存在 localStorage 'vr-theme',整个网站共用 */
 (function () {
@@ -25,24 +25,489 @@
   window.addEventListener('storage', function (e) { if (e.key === KEY) { pref = e.newValue || 'light'; changed(); } });
 })();
 </script>
-<title>爆款雷达 · 还在加载</title>
+<title>工作台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root{color-scheme:light;--bg:#f5f6fa;--text:#151b26;--muted:#586276;--faint:#8a93a4;--ring:#dfe3ea}
-  :root[data-theme="dark"]{color-scheme:dark;--bg:#0a0d13;--text:#e8e8ea;--muted:#9a9aa2;--faint:#6e6e78;--ring:#2a2f3a}
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-       background:var(--bg);color:var(--text);text-align:center;padding:24px;
-       font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
-  .spin{width:34px;height:34px;margin:0 auto 26px;border:3px solid var(--ring);
-        border-top-color:#ff785a;border-radius:50%;animation:s 1s linear infinite}
-  @keyframes s{to{transform:rotate(360deg)}}
-  h1{font-size:23px;margin:0 0 14px;font-weight:600}
-  p{margin:8px 0;color:var(--muted);font-size:15px;line-height:1.75}
-  .hint{margin-top:30px;font-size:13.5px;color:var(--faint)}
-  @media(prefers-reduced-motion:reduce){.spin{animation:none}}
-</style></head><body><div>
-  <div class="spin"></div>
-  <h1>你的页面还在加载中,请稍等</h1>
-  <p>第一次大约需要 20-60 分钟。</p>
-  <p>这一页会自己刷新,你可以先去忙别的。</p>
-  <p class="hint">等很久都没变?回到安装 SOP 第 7 步,<br>到仓库的 Actions 看 Sync Content 有没有跑完。</p>
-</div></body></html>
+  :root {
+    color-scheme: light;
+    --bg: #f5f6fa; --card: #ffffff; --card-hi: #f2f4f8; --border: #e1e5ed; --border-hi: #c8d0dd;
+    --text: #151b26; --muted: #586276; --faint: #8a93a4; --accent: #2563eb; --green: #11905a;
+    --orange: #c2690b; --pink: #d6336c; --red: #d92d2d; --fire1: #ff8a3d; --fire2: #ff4d6d; --hot: #e0561f;
+    --header-bg: rgba(245,246,250,.88); --inset: #f5f6fa; --embed: #eceff5;
+    --shim-a: #eceff5; --shim-b: #f8f9fc; --scroll: #c8d0dd; --scroll-hi: #a9b3c3; --ghost: #b3bccb;
+    --cnt-bg: rgba(21,27,38,.06); --shadow: rgba(30,40,60,.13); --overlay: rgba(245,246,250,.92);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0a0d13; --card: #11151d; --card-hi: #151a24; --border: #1d2430; --border-hi: #2c3546;
+    --text: #e8ecf3; --muted: #8a94a6; --faint: #5b6577; --accent: #5ea1ff; --green: #3fd68f;
+    --orange: #f0a33f; --pink: #ff6b9d; --red: #ff5c5c; --fire1: #ff8a3d; --fire2: #ff4d6d; --hot: #ff7a4d;
+    --header-bg: rgba(10,13,19,.86); --inset: #0c0f16; --embed: #080b10;
+    --shim-a: #0b0e15; --shim-b: #121826; --scroll: #232c3b; --scroll-hi: #2c3546; --ghost: #2c3546;
+    --cnt-bg: rgba(255,255,255,.06); --shadow: rgba(0,0,0,.45); --overlay: rgba(6,8,12,.88);
+  }
+  :root {
+    --font:'Inter',-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+    --disp:'Space Grotesk','Inter','PingFang SC','Microsoft YaHei',sans-serif;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:var(--font); -webkit-font-smoothing:antialiased; }
+  ::selection { background:rgba(94,161,255,.3); }
+  ::-webkit-scrollbar { width:10px; } ::-webkit-scrollbar-thumb { background:var(--scroll); border-radius:8px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
+  .ic { width:14px; height:14px; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; fill:none; flex:none; }
+
+  header { position:sticky; top:0; z-index:50; background:var(--header-bg);
+    backdrop-filter:blur(14px); border-bottom:1px solid var(--border); padding:13px 20px; }
+  .hrow { display:flex; flex-wrap:wrap; gap:10px; align-items:center; max-width:1200px; margin:0 auto; }
+  .brand { display:flex; align-items:center; gap:10px; margin-right:auto; }
+  .mark { width:31px; height:31px; border-radius:9px; display:grid; place-items:center;
+    background:linear-gradient(135deg,var(--fire1),var(--fire2)); box-shadow:0 4px 16px rgba(255,92,80,.35); }
+  .mark .ic { width:17px; height:17px; color:#fff; }
+  h1 { font-family:var(--disp); font-size:16.5px; font-weight:700; line-height:1.15; }
+  h1 small { display:block; color:var(--faint); font-family:var(--font); font-weight:400; font-size:10.5px; }
+  .me { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); cursor:pointer;
+    background:var(--card); border:1px solid var(--border); border-radius:10px; padding:7px 12px;
+    transition:border-color .18s; }
+  .me:hover { border-color:var(--border-hi); }
+  .me b { color:var(--text); }
+
+  nav { display:flex; gap:7px; max-width:1200px; margin:12px auto 0; flex-wrap:wrap; }
+  .ntab { display:inline-flex; align-items:center; gap:7px; background:var(--card);
+    border:1px solid var(--border); border-radius:999px; padding:7px 16px; font-size:13.5px;
+    color:var(--muted); cursor:pointer; user-select:none; transition:all .18s; }
+  .ntab:hover { border-color:var(--border-hi); color:var(--text); }
+  .ntab.on { color:var(--text); background:linear-gradient(135deg,rgba(255,138,61,.15),rgba(255,77,109,.15));
+    border-color:rgba(255,120,90,.45); }
+
+  main { max-width:1200px; margin:22px auto; padding:0 20px; }
+  .page { display:none; } .page.on { display:block; }
+
+  .stats { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:18px; }
+  .stat { flex:1; min-width:130px; background:var(--card); border:1px solid var(--border);
+    border-radius:14px; padding:14px 16px; }
+  .stat .v { font-family:var(--disp); font-size:26px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .stat .l { color:var(--faint); font-size:12px; margin-top:2px; }
+  .stat.sh .v { color:var(--orange); } .stat.dn .v { color:var(--green); } .stat.pd .v { color:var(--accent); }
+
+  section { background:var(--card); border:1px solid var(--border); border-radius:16px;
+    padding:16px 18px; margin-bottom:16px; }
+  section h2 { font-size:14px; font-weight:600; display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  section h2 .ic { color:var(--orange); }
+  section h2 small { color:var(--faint); font-weight:400; font-size:11.5px; margin-left:auto; }
+  .row { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--border);
+    font-size:13px; flex-wrap:wrap; }
+  .row .hookline { flex:1; min-width:200px; color:var(--text); overflow:hidden; text-overflow:ellipsis;
+    white-space:nowrap; }
+  .row .hookline small { color:var(--faint); display:block; font-size:11px; margin-top:1px; }
+  .row .who2 { color:var(--accent); text-decoration:none; font-weight:600; font-size:12px; white-space:nowrap; }
+  .xb { font-family:var(--disp); font-weight:600; font-size:11px; color:var(--orange);
+    border:1px solid rgba(240,163,63,.4); background:rgba(240,163,63,.07); border-radius:99px;
+    padding:2px 8px; white-space:nowrap; }
+  .pill { display:inline-flex; align-items:center; gap:4px; background:var(--inset); color:var(--muted);
+    border:1px solid var(--border); border-radius:9px; padding:5.5px 10px; font-size:11.5px;
+    cursor:pointer; text-decoration:none; font-family:var(--font); transition:all .18s; white-space:nowrap; }
+  .pill .ic { width:11px; height:11px; }
+  .pill:hover { color:var(--accent); border-color:rgba(94,161,255,.5); }
+  .pill.ok:hover { color:var(--green); border-color:rgba(63,214,143,.5); }
+  .pill.bad:hover { color:var(--red); border-color:rgba(255,92,92,.5); }
+  .none { color:var(--faint); font-size:13px; padding:14px 0 6px; }
+
+  .act { display:flex; gap:9px; padding:7px 0; border-top:1px solid var(--border);
+    font-size:12.5px; color:var(--muted); }
+  .act time { color:var(--faint); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .act b { color:var(--text); font-weight:600; }
+  .act .to { color:var(--orange); }
+
+  #radarWrap { height:calc(100vh - 150px); min-height:500px; border:1px solid var(--border);
+    border-radius:16px; overflow:hidden; }
+  #radarWrap iframe { width:100%; height:100%; border:0; }
+
+  .sop { max-width:820px; }
+  .sop h3 { font-size:15px; margin:22px 0 10px; display:flex; gap:8px; align-items:center; }
+  .sop h3 .ic { color:var(--orange); }
+  .sop ol { margin:0 0 8px 22px; color:var(--muted); font-size:13.5px; line-height:1.9; }
+  .sop ol b { color:var(--text); }
+  .sop p { color:var(--muted); font-size:13px; line-height:1.7; margin-bottom:6px; }
+  .sop table { border-collapse:collapse; font-size:13px; margin:8px 0; }
+  .sop td, .sop th { border:1px solid var(--border); padding:7px 14px; color:var(--muted); }
+  .sop th { color:var(--text); background:var(--card-hi); }
+
+  #mission { border:1px solid rgba(255,120,90,.35); border-radius:16px; padding:15px 18px;
+    margin-bottom:14px; background:linear-gradient(135deg,rgba(255,138,61,.10),rgba(255,77,109,.10)); }
+  #mission .mt { font-weight:600; font-size:14px; display:flex; gap:8px; align-items:center; }
+  #mission .mt .ic { color:var(--orange); }
+  #mission .md { color:var(--muted); font-size:12.5px; margin-top:5px; line-height:1.6; }
+  #mission .md b { color:var(--text); font-family:var(--disp); }
+  #overlay { position:fixed; inset:0; background:var(--overlay); backdrop-filter:blur(6px);
+    z-index:200; display:none; place-items:center; }
+  #overlay.show { display:grid; }
+  .obox { background:var(--card); border:1px solid var(--border-hi); border-radius:18px;
+    padding:28px 30px; width:min(92vw,380px); }
+  .obox h2 { font-family:var(--disp); font-size:18px; margin-bottom:6px; }
+  .obox p { color:var(--muted); font-size:13px; margin-bottom:16px; }
+  .obox input, .obox select { width:100%; background:var(--inset); color:var(--text);
+    border:1px solid var(--border); border-radius:10px; padding:10px 13px; font-size:14px;
+    font-family:var(--font); margin-bottom:11px; }
+  .obox input:focus, .obox select:focus { border-color:var(--accent); outline:none; }
+  .obox button { width:100%; background:linear-gradient(135deg,var(--fire1),var(--fire2));
+    color:#fff; border:0; border-radius:10px; padding:11px; font-size:14px; font-weight:600;
+    font-family:var(--font); cursor:pointer; }
+  .obox button:active { transform:scale(.98); }
+
+  #toast { position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(8px);
+    background:var(--card-hi); border:1px solid var(--border-hi); border-radius:11px;
+    padding:11px 20px; font-size:13px; display:none; z-index:300; opacity:0;
+    box-shadow:0 12px 32px var(--shadow); transition:opacity .2s, transform .2s; }
+  #toast.show { display:block; opacity:1; transform:translateX(-50%) translateY(0); }
+  .theme { display: inline-flex; gap: 2px; padding: 3px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 10px; }
+  .theme button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px;
+    border: 0; border-radius: 7px; background: transparent; color: var(--faint); cursor: pointer;
+    transition: color .18s, background .18s; }
+  .theme button:hover { color: var(--text); }
+  .theme button[aria-pressed="true"] { background: var(--card-hi); color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--border-hi); }
+  .theme .ic { width: 15px; height: 15px; }
+  @media (prefers-reduced-motion: reduce) { * { animation:none!important; transition:none!important; } }
+</style>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="m10 8 6 4-6 4Z"/><rect x="2" y="4" width="20" height="16" rx="3"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+  <symbol id="i-radar" viewBox="0 0 24 24"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+</svg>
+<header>
+  <div class="hrow">
+    <div class="brand">
+      <div class="mark"><svg class="ic"><use href="#i-flame"/></svg></div>
+      <h1>工作台<small id="updated"></small></h1>
+    </div>
+    <div class="theme" role="group" aria-label="主题">
+      <button type="button" data-t="light" title="浅色" aria-label="浅色"><svg class="ic"><use href="#i-sun"/></svg></button>
+      <button type="button" data-t="dark" title="深色" aria-label="深色"><svg class="ic"><use href="#i-moon"/></svg></button>
+      <button type="button" data-t="system" title="跟随系统" aria-label="跟随系统"><svg class="ic"><use href="#i-monitor"/></svg></button>
+    </div>
+    <div class="me" id="meBtn" title="点击修改身份">
+      <svg class="ic"><use href="#i-user"/></svg><span id="meLabel">未登记</span>
+    </div>
+  </div>
+  <nav>
+    <div class="ntab on" data-p="work"><svg class="ic"><use href="#i-clock"/></svg>今日工作</div>
+    <div class="ntab" data-p="radar"><svg class="ic"><use href="#i-radar"/></svg>爆款雷达</div>
+    <div class="ntab" data-p="sop"><svg class="ic"><use href="#i-book"/></svg>SOP</div>
+  </nav>
+</header>
+<main>
+  <div class="page on" id="p-work">
+    <div id="mission"></div>
+    <div class="stats">
+      <div class="stat pd"><div class="v" id="stPending">–</div><div class="l">未处理(待挑选)</div></div>
+      <div class="stat sh"><div class="v" id="stShoot">–</div><div class="l">拍摄中</div></div>
+      <div class="stat dn"><div class="v" id="stDone">–</div><div class="l">已处理</div></div>
+    </div>
+    <section id="secShoot">
+      <h2><svg class="ic"><use href="#i-video"/></svg>拍摄中队列<small>做完一条,点「完成」</small></h2>
+      <div id="shootList"></div>
+    </section>
+    <section id="secPick">
+      <h2><svg class="ic"><use href="#i-flame"/></svg>本周待挑选爆款 Top 8<small>看中就点「选中拍摄」,细看去爆款雷达</small></h2>
+      <div id="pickList"></div>
+    </section>
+  </div>
+  <div class="page" id="p-radar"><div id="radarWrap"></div></div>
+  <div class="page sop" id="p-sop">
+    <section>
+      <h3><svg class="ic"><use href="#i-flame"/></svg>SOP-01 · Marketer 每周选题流程(周一,约30分钟)</h3>
+      <ol>
+        <li>打开<b>爆款雷达</b>,点快筛「<b>真爆款 ×2+</b>」+「<b>近7天</b>」</li>
+        <li>看「爆款热词」确认本周主题方向(热词越多的主题越优先)</li>
+        <li>挑 <b>3–5 条</b>适合改编的。标准:话题跟我们相关 / Hook 可复制 / 我们拍得出来</li>
+        <li>每条点「<b>Brief</b>」复制 → 发到拍摄群</li>
+        <li>把选中的卡片<b>拖到「拍摄中」</b></li>
+        <li>明显不适合的拖「跳过」,保持未处理越少越好</li>
+      </ol>
+    </section>
+    <section>
+      <h3><svg class="ic"><use href="#i-video"/></svg>SOP-02 · Content Creator 拍摄改编流程(每条 ≤1天)</h3>
+      <ol>
+        <li>打开工作台「<b>今日工作</b>」,看拍摄中队列,从最旧的开始</li>
+        <li>打开原帖看 <b>3 遍</b>:第1遍看整体 / 第2遍拆 Hook(前3秒为什么让人停下) / 第3遍记结构(几个镜头、什么节奏)</li>
+        <li><b>改编不照抄</b>:换成我们的案例、口吻、行业。保留结构,替换内容</li>
+        <li>拍摄 → 剪辑。<b>前3秒必须有钩子</b>,字幕开头即出</li>
+        <li>发布后回到工作台,该条点「<b>完成</b>」</li>
+      </ol>
+    </section>
+    <section>
+      <h3><svg class="ic"><use href="#i-book"/></svg>SOP-03 · 状态定义(团队统一语言)</h3>
+      <table>
+        <tr><th>状态</th><th>意思</th><th>谁负责改</th></tr>
+        <tr><td>未处理</td><td>还没人筛选过</td><td>Marketer 每周清理</td></tr>
+        <tr><td>拍摄中</td><td>已选中,正在改编/拍摄/剪辑</td><td>Marketer 选中时拖入</td></tr>
+        <tr><td>已处理</td><td>已发布或已完成改编</td><td>Creator 完成时点</td></tr>
+        <tr><td>跳过</td><td>不适合我们,不再考虑</td><td>任何人</td></tr>
+      </table>
+    </section>
+    <section>
+      <h3><svg class="ic"><use href="#i-radar"/></svg>SOP-04 · 看到「引流」标签的帖子怎么学</h3>
+      <p>带「引流」标的帖子,重点<b>不是内容,是漏斗</b>。记录三件事:</p>
+      <ol>
+        <li>留言<b>关键词</b>是什么?(例:留言「Start」)</li>
+        <li>送的<b>诱饵</b>是什么?(模板 / 课程 / 清单)</li>
+        <li>之后导去<b>哪里</b>?(DM 自动回复 → 链接 → 报名页)</li>
+      </ol>
+      <p>好的打法直接抄结构,用我们的 GHL / ManyChat 实现。</p>
+    </section>
+    <section>
+      <h3><svg class="ic"><use href="#i-user"/></svg>SOP-05 · 竞对名单管理(发现好账号就加进来)</h3>
+      <ol>
+        <li>打开 Supabase「<b>competitors</b>」表,加一行</li>
+        <li><b>Username</b>:贴账号名或 IG <b>主页</b>链接都行(带 ?igsh= 参数没关系;不要贴帖子链接)</li>
+        <li><b>Tracker</b>:选 IG Competitors 或 AI Competitors</li>
+        <li><b>Active</b>:打勾✅ — <b>没勾不会抓</b></li>
+        <li>每周一自动生效;停止追踪 = 取消勾,不用删行</li>
+      </ol>
+      <p>加账号的标准:跟我们领域相关 / 内容有爆款相 / 值得学。发现雷达里某账号长期没爆款,把它 Active 取消,腾出额度换新的。</p>
+    </section>
+    <section>
+      <h3><svg class="ic"><use href="#i-user"/></svg>SOP-06 · 第一次设置 & 常见问题</h3>
+      <ol>
+        <li><b>登记身份:</b>第一次打开工作台会弹「你是谁」→ 输名字、选角色。这决定你看到的任务卡和排版</li>
+        <li><b>直接改状态:</b>雷达里把卡片拖到上方分类,或用卡片下拉选。看到绿色 ✓ 就成了。<b>不需要输任何密钥</b> —— 这套系统天生只允许改状态,改不了别的数据,所以安全无需登录</li>
+      </ol>
+      <p><b>常见问题:</b></p>
+      <table>
+        <tr><th>现象</th><th>原因</th><th>解决</th></tr>
+        <tr><td>改了状态没反应 / 报错</td><td>网络断了,或页面是旧版</td><td>刷新页面(Ctrl+Shift+R)再试</td></tr>
+        <tr><td>队友改的状态我看不到</td><td>页面最多 10 分钟同步一次</td><td>刷新页面即可;自己的改动是即时的</td></tr>
+        <tr><td>网页打不开 / 数据是空的</td><td>每周自动更新那天可能还在跑</td><td>等 1 小时后再开;还不行找老板看 GitHub Actions</td></tr>
+      </table>
+      <p>状态存在云端(Supabase),换电脑、关机都不会丢,全团队实时共享。</p>
+    </section>
+  </div>
+</main>
+<div id="overlay"><div class="obox">
+  <h2>👋 你是谁?</h2>
+  <p>登记一次,方便团队知道是谁在操作。</p>
+  <input id="oName" placeholder="你的名字" maxlength="20">
+  <select id="oRole">
+    <option value="Marketer">Marketer(选题/投放)</option>
+    <option value="Content Creator">Content Creator(拍摄/剪辑)</option>
+    <option value="Boss">Boss</option>
+  </select>
+  <button id="oSave">进入工作台</button>
+</div></div>
+<div id="toast"></div>
+<script id="data" type="application/json">[{"id": "Dd3wx2WJ-Kw", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "粉色先登場，以為答案揭曉了💗\n藍色緊接著炸開，全場瞬間猜不透💙\n\n直到最後，粉色彩煙再次綻放——\n真正的答案，是小公主！🎀\n\n你猜對了嗎？👀\n\n今喜性別揭曉企劃｜一站式服務\n從現場佈置、揭曉橋段到彩煙施放\n替你把每一秒的驚喜安排好✨\n\n#今喜氣球派對 #性別派對 #彩煙 #genderreveal #氣球佈置", "transcript": "3, 2, 1... 3, 2, 1...", "brk": "Hook类型: 视觉悬念与反转\n结构: 抛出悬念反转过程 → 揭晓最终结果 → 软性植入一站式服务\n为什么火: 利用意料之外的颜色反转制造视觉冲击，引发观众好奇心与猜测欲\n改编角度: 可将性别揭晓派对套用到求婚现场，展示“意想不到的浪漫反转桥段，把惊喜感拉满”", "my": "你准备求婚的时候，是不是以为买个气球和鲜花摆好，就万事大吉了？\n\n很多人以为，求婚只要花 RM1,800 买个入门布置，自己偷偷搬去现场就能搞定。\n\n其实不是这样的，真正让人手忙脚乱的，往往是那些看不见的细节。\n\n第一，场地沟通。很多餐厅或酒店有自己的规定，不准随便贴胶纸或者放蜡烛，你一个人去跟经理谈，很容易临时被拒绝。\n\n第二，时间配合。求婚当天你得带她去吃晚餐、要像平常一样 check-in，如果布置花了一个小时还没弄好，你很容易在现场急得冒汗。\n\n第三，流程衔接。几点叫花店送来、摄影师什么时候进场、什么时候暗示我们开始准备，这些都要有人在现场默默帮你看著。\n\n以前你可能需要一个人烦恼求婚的各种细节，甚至担心当天会手忙脚乱。\n\n找我们帮忙之后，你可以更安心地准备这场惊喜，把场地推荐、布置设计到时间安排交给我们。\n\n如果你最近也准备求婚，不知道从哪里开始，先私信我们聊聊你们的故事。\n\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "今喜氣球派對, 性別派對, 彩煙, genderreveal, 氣球佈置", "bait": false, "type": "Video", "likes": 19742, "comments": 30, "er": 63.56, "followers": 31107, "date": "2026-09-29", "url": "https://www.instagram.com/p/Dd3wx2WJ-Kw/", "video": true, "ratio": 0, "score": 63.75, "status": "未处理", "x": 10.4}, {"id": "DcI9vKmJUgo", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "今喜性別派對｜這次真的玩大了💗💙\n\n誰說性別揭曉\n只能揭曉氣球、放彩煙？\n\n這次今喜直接把答案——\n炸上整片夜空。🔥\n\n夜空瞬間被染上屬於寶寶的顏色——\nBOY OR GIRL？\n答案揭曉。💗💙\n\n寶寶還沒出生，排場先直接拉滿✨\n\n🎆 煙火 × 性別揭曉\n🦁 舞龍舞獅 × 震撼登場\n💗💙 專屬派對佈置 × 流程企劃\n\n今喜 JINXI｜性別揭曉派對\n\n我們不只公布一個答案，\n而是把這一天，變成所有人都忘不了的瞬間。\n\n#今喜氣球派對 #genderreveal #彩煙 #煙火 #性別派對", "transcript": "", "brk": "Hook类型: 颠覆认知/视觉震撼\n结构: 痛点抛出(玩法老套) → 颠覆展示(夜空烟火炸出答案) → 综合服务升级与号召\n为什么火: 用“烟火+舞龙舞狮”的极高视觉震撼打破常规，把派对仪式感拉到极致。\n改编角度: 针对想在KL浪漫求婚的男生，推出“把双峰塔夜空/私人海滩变成求婚背景”的震撼视效方案。", "my": "谁说求婚只能在餐厅里送花，搞得像在完成任务一样？\n\n很多准备求婚的男生以为，要求婚就一定要花大钱去包下高级餐厅，或者自己一个人去偷偷摸摸找一堆气球和蜡烛来摆。\n\n其实不是这样的，真正让人感动的是你们的故事，而不是千篇一律的摆设。\n\n如果你最近也在烦恼怎么给女朋友一个惊喜，这三个管家式筹备的小方法，你可以参考看看。\n\n第一，先静下来听你们的故事。你可以回想一下，她平时喜欢什么花、喜欢什么颜色、你们是在哪里第一次认识的。把这些小细节放进策划里面，而不是去照搬别人的套餐图，让她觉得你是真的很用心在了解她。\n\n第二，做好前期的场地推荐和时间安排。你可以根据你们的预算和风格，先选好适合的场地，再把当天的流程和摄影录影都提早敲定好。这样求婚当天才不会手忙脚乱，你可以更安心地准备当下的惊喜。\n\n第三，管家式服务帮你协调好所有细节。从现场的布置设计、当天的流程协调，到最后的撤场安排，都不需要你一个人去面对供应商。你可以把这些琐事交给我们，自己只要负责带她漂漂亮亮地出席。\n\n以前很多本地或者从海外来的男生，常常为了找场地和对接供应商弄到一个头两个大，一个人烦恼求婚的各种细节，压力超级大。\n\n用对了管家式服务以后，你可以不用再一个人盲目摸索，从 RM1,800 的入门求婚布置，到 RM5,000 起的高端客制化求婚策划，都有人帮你把关，让整个过程变得很顺畅。\n\n如果你也想给另一半一个难忘的时刻，现在就私信我们，聊聊你们的故事。\n\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "今喜氣球派對, genderreveal, 彩煙, 煙火, 性別派對", "bait": false, "type": "Video", "likes": 14796, "comments": 59, "er": 47.75, "followers": 31107, "date": "2026-08-17", "url": "https://www.instagram.com/p/DcI9vKmJUgo/", "video": true, "ratio": 0, "score": 48.13, "status": "未处理", "x": 7.9}, {"id": "DfCesqCpArB", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "想求婚，卻連第一步該做什麼都還沒想好？💍\n\n場地怎麼選、驚喜怎麼藏、\n單膝跪下的那一刻，煙火怎麼配合——\n交給今喜，陪你一步步安排。\n\n你負責說出「嫁給我」，\n我們負責讓這一幕，值得她回味一輩子。✨\n\n𝗝𝗜𝗡𝗫𝗜 今喜｜求婚企劃\n專屬企劃 × 場景佈置 × 煙火特效\n\n#今喜氣球派對 #求婚 #煙火 #求婚佈置 #求婚策劃", "transcript": "我的心长 却忘 为你存在 听风筝依赖当全世界能把你忘坏 我绝不离开不缺缘 埋不了期待我只想要你能带我回来当全世界能把你忘坏 我绝不离开不缺缘 埋不了期待我只想要给你我一生的爱", "brk": "Hook类型: 痛点直击（求婚无从下手）\n结构: 抛出求婚筹备难题 → 展示一站式服务 → 呼吁行动\n为什么火: 精准切中想求婚却没经验、怕麻烦的男生的痛点，代入感强。\n改编角度: 针对大马本地或海外男生，拍「KL求婚避坑指南」或「新手求婚5步清单」，直接引出RM1,800起入门布置或管家式服务。", "my": "想求婚，却连第一步该做什么都还没想好吗？\n\n很多人以为，准备求婚一定要花很多钱去包下整间高级餐厅，或者自己一个人熬夜搞定所有布置。\n\n其实不是这样的，你真正需要的不是自己一个人瞎忙，而是有经验的人帮你把关每一个细节。\n\n今天分享三个帮你轻松搞定求婚的方法，让你不需要一个人烦恼求婚的各种细节。\n\n第一个方法，先听你们的故事。我们会先了解她喜欢什么花、什么颜色、你们在哪里认识，再根据这些回忆来做设计。这样做可以让整场求婚更有意义，花 RM1,800 起就能搞定精致的求婚布置，让现场充满专属你们的温馨感。\n\n第二个方法，管家式场地推荐与协调。如果你是从海外来 KL 求婚，对本地不熟悉，我们直接帮你搞定场地推荐和时间安排。你可以更安心地准备这场惊喜，不用担心到了现场才手忙脚乱，一切都有专人帮你盯紧。\n\n第三个方法，当天流程与撤场安排。求婚当天你只要像平常一样 check-in，抵达前 hint 一下我们，剩下的流程协调和撤场全部交给我们。你可以专心享受求婚那一刻，不用分心去想结束后的收拾，让过程非常顺畅。\n\n以前很多男生自己准备求婚，常常卡在不知道花要怎么选、场地怎么沟通，弄到自己超级紧张。\n\n现在用对方法以后，不仅有专人帮你处理从摄影录影到当天的所有流程，还能真正做到每一场都客制化。\n\n如果你也准备好向她求婚了，现在就私信我们，聊聊你们的爱情故事。\n\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "今喜氣球派對, 求婚, 煙火, 求婚佈置, 求婚策劃", "bait": false, "type": "Video", "likes": 5459, "comments": 28, "er": 17.64, "followers": 31107, "date": "2026-10-28", "url": "https://www.instagram.com/p/DfCesqCpArB/", "video": true, "ratio": 0, "score": 17.82, "status": "未处理", "x": 2.9}, {"id": "DgZ53ZhJlVR", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "他準備了滿天煙火，只想聽她說一句「我願意」。\n\n薄紗蝴蝶在暖光裡展翅，粉色花藝沿著步道鋪開。\n花瓣小徑的盡頭，亮著一句 Marry Me。\n\n從她走進場地，到兩人並肩抬頭看煙火，\n我們為他安排了每一幕，最重要的那句話，留給他親口說。\n\n今喜求婚策劃💫\n從花藝佈置到煙火登場，依照她喜歡的樣子，為你們安排這一晚。\n預約策劃｜歡迎私訊今喜💌\n\n#今喜氣球派對 #求婚 #煙火 #求婚策劃 #花藝佈置", "transcript": "我讓我曾經一圈才遇到我必須得知明白你的重要這麼久了我就決定了決定了你的說話不會放掉我讓我曾經一圈才遇到我答應自己不再有能自擾因為我要的我自己知道只要你的肩膀", "brk": "Hook类型: 视觉奇观与情感共鸣结合(烟火与浪漫布置)\n结构: 视觉高潮引入 → 细节氛围展示 → 服务价值点收尾\n为什么火: 满天烟火配合浪漫薄纱花艺的视觉冲击极大，精准触发对求婚仪式的向往\n改编角度: 针对KL想要求婚但没空准备的男生，展示吉隆坡特色场地加上全套管家式流程，突出省心与震撼效果", "my": "准备求婚的时候，你是不是也卡在场地和布置上，一个人完全不知道从哪里开始？\n\n很多人以为，只要上网随便买一些气球和道具，自己花几个晚上动手布置，就能给她一个惊喜。\n\n其实不是这样的，真正让你头痛的，不是布置本身，而是那天怎么安排流程，才不会让她觉得手忙脚乱。\n\n今天分享三个管家式求婚策划的建议，帮你更安心地准备。\n\n第一个，先听你们的故事。\n我们会先了解她喜欢什么花、什么颜色、你们在哪里认识，再根据这些细节做客制化设计。\n而不是照着套餐图盲目复制，这样才能真正让她感受到被重视。\n\n第二个，场地推荐与供应商协调。\n不管是本地的浪漫餐厅，还是海外过来KL求婚，我们都会帮你处理好场地、布置设计和摄影录影。\n你不需要一个人去对接不同的供应商，省下很多来回沟通的时间。\n\n第三个，当天的管家式流程安排。\n求婚前我们会提醒你，抵达前先 hint 我们，像平常一样 check-in，不要太紧张。\n从当天的流程到最后的撤场安排，我们都会在旁边协助协调。\n\n以前你自己准备的时候，可能连气球要怎么打气都搞不定，还要担心布置不够完美。\n用对了管家式服务以后，你只需要像平常一样带她到现场，剩下的细节全部交给我们。\n\n如果最近你也想给她一个难忘的求婚，随时可以私讯我们聊聊你们的故事。\n\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "今喜氣球派對, 求婚, 煙火, 求婚策劃, 花藝佈置", "bait": false, "type": "Video", "likes": 2119, "comments": 7, "er": 6.83, "followers": 31107, "date": "2026-12-01", "url": "https://www.instagram.com/p/DgZ53ZhJlVR/", "video": true, "ratio": 0, "score": 6.88, "status": "未处理", "x": 1.1}, {"id": "DfpBSeZJBqG", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "「妳年輕時沒擁有的浪漫，現在換我慢慢補給妳。」❤️\n\n為了這句話，女兒準備了一整台歐翼車，還有一整片夜空的煙火。🎆\n\n車翼掀開，紅金氣球與花藝簇擁著客製生日背板。女兒把想對媽媽說的話，一字一句寫在上面。\n\n「以前妳忙著照顧我，以後換我好好寵妳。\n什麼都不用『想』，好好『享』福就好♡」\n\n媽！今晚妳最大。\n今天妳只管許願，其他的交給女兒。\n\n今喜氣球 JINXI｜歐翼車佈置・生日煙火\n想替家人策劃一場生日驚喜，歡迎私訊 \n\n#今喜氣球派對 #媽媽生日 #媽媽 #歐翼車佈置 #生日派對", "transcript": "所以我才這樣慢慢愛你我想要陪你走過慢慢的路線就這一首這樣慢慢的穿越慢慢的唱夜 慢慢的書寫我深錯過每一個慢慢的細節我不怕未來路途慢慢的更變只要每一天我慢慢的了解慢慢回憶 慢慢對點一直到世界慢慢變成", "brk": "Hook类型: 情感共鸣 + 身份共鸣\n结构: 情感金句带入 → 震撼视觉展示(欧翼车烟火) → 情感独白与细节呈现 → 呼吁行动\n为什么火: 用“女儿为操劳妈妈补办浪漫”的孝心反差和高颜值大场面，极易击中大众柔软内心引发转发。\n改编角度: 可改编为男生对多年女友的浪漫求婚：“你陪我吃苦多年，现在换我给你一场仪式感满满的求婚”，用情感走心路线吸引男士询价。", "my": "你好，这里是 DREAM'S DAYZ 🤍\n很多男生常常问我，求婚到底要从什么时候开始筹备才好？\n你可能觉得，求婚嘛，不就是买一束花、找一家餐厅，随便跪下来就好了吗？\n其实很多时候，大家不是不想给惊喜，而是卡在不知道从哪里开始下手。\n如果你也正在烦恼，不如来看看我们常做的这三个方向。\n第一个，先听你们的故事。我们会先了解她喜欢什么花、什么颜色、你们在哪里认识，把这些细节放进布置里。\n第二个，管家式服务。从场地推荐、布置设计、时间安排、摄影录影，到当天流程及撤场安排，我们都会根据你选择的配套协助协调。\n第三个，给你的建议。不管是预算 RM1,800 起的入门求婚布置，还是 RM5,000 起的高端客制化求婚策划，我们都会站在你的角度去规划。\n以前你可能要一个人到处找场地、协调供应商，常常弄到自己很紧张。\n有了我们的协助，你不需要一个人烦恼求婚的各种细节，可以更安心地准备这场惊喜。\n如果你最近也打算求婚，欢迎私讯我们，先聊聊你们的故事。\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "今喜氣球派對, 媽媽生日, 媽媽, 歐翼車佈置, 生日派對", "bait": false, "type": "Video", "likes": 1948, "comments": 49, "er": 6.42, "followers": 31107, "date": "2026-11-12", "url": "https://www.instagram.com/p/DfpBSeZJBqG/", "video": true, "ratio": 0, "score": 6.73, "status": "未处理", "x": 1.1}, {"id": "Dfrxj05p8kp", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "婚禮上的這一吻，還藏著一個小祕密💙\n\n新人親吻的那一秒，氣球同步爆開，藍白氣球雨落滿全場。\n就在這一刻，他們和最親近的家人朋友一起揭曉了寶寶的性別。\n\n以後看這段影片，可以跟寶寶說：\n「你還在媽媽肚子裡的時候，就有一整個宴會廳的人為你歡呼了。」🤍\n\n今喜氣球 JINXI｜婚禮空爆・性別揭曉\n也想把寶寶的驚喜藏進婚禮裡？歡迎私訊我們聊聊💌\n\n#今喜氣球派對 #婚禮空爆球 #林酒店 #爆破氣球 #性別揭曉", "transcript": "", "brk": "Hook类型: 身份共鸣\n结构: 亮点展示（婚礼一吻爆气球） → 情感升华（给宝宝的浪漫寄语） → 行动呼唤\n为什么火: 将婚礼与性别揭晓完美结合，戳中准父母的浪漫情怀，极具画面感。\n改编角度: 可将“婚礼爆气球”改编为“KL双峰塔下求婚浪漫秘籍”，戳中想给女友惊喜又怕麻烦的男生。", "my": "准备求婚的时候，你是不是也卡在不知道场地怎么选、布置怎么做？\n\n很多男生以为，求婚一定要花大钱包下高级餐厅，或者自己熬夜通宵去弄那些复杂的道具。\n\n其实真的不用一个人那么辛苦。\n\n我们常遇到很多本地或海外的客户，一开始都担心自己不懂流程、怕弄砸了。\n\n其实只要掌握好三个方法。\n\n第一，先听你们的故事。\n\n我们会先问她喜欢什么花、什么颜色、你们在哪里认识。\n\n根据这些细节来客制化设计，不需要一味照着套餐图复制。\n\n这样布置出来才有属于你们的回忆，她看到才会真的感动。\n\n第二，做好管家式的时间安排。\n\n从场地推荐、布置设计，到摄影录影和当天的流程，都有人帮你在背后协调。\n\n你不需要一个人去对接供应商，省下很多烦恼的时间。\n\n第三，求婚当天的贴心提醒。\n\n抵达前先 hint 我们，像平常一样 check-in，不用太紧张。\n\n我们会在现场帮你把流程和撤场都安排好，让你可以更安心地准备当下的惊喜。\n\n以前很多男生都要自己一个人到处问、到处跑，结果求婚当天还手忙脚乱，连拍照都顾不上。\n\n现在有了管家式服务，你只需要带着心情出现，把惊喜交给专业的人。\n\n如果你也想给她一个真正感受到被爱、被重视的时刻，欢迎给我们发个信息，先聊聊你们的故事。\n\n你好，这里是 DREAM'S DAYZ 🤍", "tags": "今喜氣球派對, 婚禮空爆球, 林酒店, 爆破氣球, 性別揭曉", "bait": false, "type": "Video", "likes": 1701, "comments": 2, "er": 5.47, "followers": 31107, "date": "2026-11-13", "url": "https://www.instagram.com/p/Dfrxj05p8kp/", "video": true, "ratio": 0, "score": 5.49, "status": "未处理", "x": 0.9}, {"id": "DfPQBLAiZhs", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "小泡菜兩歲啦！🎂🤍\n小小的你，值得被大大的愛包圍。\n\n謝謝 AJ哥與家人的信任，\n把寶貝兩歲生日的佈置交給今喜🎈\n\n以奶油白、香檳金與質感銀交織，\n搭配專屬全家福背板、可愛氣球花，\n把一家人的幸福，佈置成生日裡最溫柔的風景。\n\n孩子一天天長大，\n每一年的合照，都會成為捨不得的珍藏。\n願小泡菜帶著滿滿的愛，\n平安健康、快樂探索每一天✨\n\n𝗝𝗜𝗡𝗫𝗜 今喜氣球｜生日派對佈置\n把你對孩子的愛，變成看得見的驚喜。\n\n💌 想為寶貝準備什麼樣的生日？\n帶著你的想法來找今喜，一起把期待變成現場。\n\n#今喜氣球派對 #2歲 #氣球佈置 #aj哥就是你的愛 #生日佈置", "transcript": "", "brk": "Hook类型: 情感共鸣 + 视觉成果展示\n结构: 晒出高颜值宝宝生日现场 → 感谢信任并点出配色与细节 → 引导家长把对孩子的爱变成布置\n为什么火: 温柔走心的文案搭配高级感气球布置，精准击中父母想给孩子仪式感的心。\n改编角度: 针对想求婚的男生，可将“把对孩子的爱”改为“把对女友的承诺”，用同款高端客制化布置视觉引发向往。", "my": "准备向她求婚的时候，你是不是也卡在连从哪里开始都不知道？\n\n很多人以为，要求婚就一定要砸大钱租高级餐厅，或者自己熬夜通宵去搞那些复杂的布置。\n\n其实真的不用一个人烦恼求婚的各种细节，你只需要找到对的方法。\n\n第一步，先听你们的故事。你可以先想想她喜欢什么花、什么颜色，还有你们是在哪里认识的，把这些细节记下来。\n\n第二步，根据你们的故事来做客制化安排。不管是RM1,800起跳的入门求婚布置，还是RM5,000起的高端客制化方案，我们都会按照你的预算来调整。\n\n第三步，把当天的流程交给管家式服务来协助协调。从场地推荐、布置设计、摄影录影，到当天的流程和撤场安排，我们都会帮你处理好。\n\n以前你可能觉得求婚很压力，不知道怎样安排才不会踩雷。\n\n用对方法以后，你只需要像平常一样带她去check-in，剩下的惊喜全部交给我们来策划。\n\n如果你最近也有这个打算，可以直接私信我们，先聊聊你们的故事。\n\n你好，这里是 DREAM'S DAYZ 🤍 我们专注于求婚策划，提供管家式服务，带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "今喜氣球派對, 2歲, 氣球佈置, aj哥就是你的愛, 生日佈置", "bait": false, "type": "Carousel", "likes": 874, "comments": 7, "er": 2.83, "followers": 31107, "date": "2026-11-02", "url": "https://www.instagram.com/p/DfPQBLAiZhs/", "video": false, "ratio": 0, "score": 2.88, "status": "未处理", "x": 0.5}, {"id": "DgAUQYiShp6", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "花火下的約定 ✨\n\n天黑後，樹梢的燈一盞盞亮起。\n白花沿著奶油色布幔垂下，金色花燈圍著「MARRY ME」，一座小庭院就成了今晚的求婚現場。\n\n她點頭了。\n兩個人親吻的那一秒，身後的金色花火剛好亮起🤍\n\n以後再看這段影片，應該還會想起那晚，光是問出一句「妳願意嫁給我嗎？」就有多緊張。\n\n今喜 JINXI｜求婚策劃・花藝佈置・特效\n也想為她準備一場驚喜？歡迎私訊今喜，聊聊你想給她的那一晚。💌\n\n#今喜氣球派對 #求婚 #布幔 #求婚策劃 #煙火", "transcript": "是否有梦的淡漫嫁給我嫁給他我就是多很想說了夜花他說孤單很好心眼穿操不滿心裡不知多熱出舟不關", "brk": "Hook类型: 视觉美学展示 + 浪漫情感共鸣\n结构: 烟花点亮场景画面 → 展现求婚成功瞬间 → 引导观众私讯了解配套\n为什么火: 绝美的视觉画面（烟花+白花布幔）精准击中女生对求婚的浪漫幻想，引发憧憬。\n改编角度: 突出KL/雪兰莪特色户外场地，强调管家式协调让男生不用烦恼如何重现这种氛围。", "my": "你好，这里是 DREAM'S DAYZ 🤍\n\n很多男生以为，求婚一定要花大钱包下高级餐厅，才能给她一个惊喜。\n\n其实不是这样的，真正让她感动落泪的，从来都不是多贵的地方。\n\n而是你有没有花心思，去安排每一个她会喜欢的细节。\n\n第一步，先听你们的故事。\n\n我们会先聊聊她喜欢什么花、什么颜色、你们在哪里认识。\n\n根据这些专属回忆来做布置设计，不是照着套餐图随便复制。\n\n第二步，搞定场地跟流程。\n\n不管是本地浪漫的小庭院，还是从海外来 KL 求婚的场地推荐。\n\n我们都会帮你把场地、布置、摄影录影全部协调好。\n\n配套從 RM1,800 的入門求婚布置，到 RM5,000 起的高端客制化求婚策划都有。\n\n第三步，求婚当天的管家式协助。\n\n我们会提醒你抵达前先 hint 我们，像平常一样 check-in，不用一个人手忙脚乱。\n\n从当天流程到撤场安排，我们都在旁边帮你看着。\n\n以前你可能一个人烦恼求婚的各种细节，不知道从哪里开始准备。\n\n现在有我们帮忙，让你不需要一个人慌乱，可以更安心地准备这场惊喜。\n\n如果你也想为她准备一场惊喜，现在就私讯我们，聊聊你想给她的那一晚。\n\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "今喜氣球派對, 求婚, 布幔, 求婚策劃, 煙火", "bait": false, "type": "Video", "likes": 759, "comments": 0, "er": 2.44, "followers": 31107, "date": "2026-11-21", "url": "https://www.instagram.com/p/DgAUQYiShp6/", "video": true, "ratio": 0, "score": 2.44, "status": "未处理", "x": 0.4}, {"id": "DemE7qFJ_lE", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "這一吻，浪漫滿場 🤍\n\n在親吻的那一秒，\n讓藍白氣球同步綻放，\n把浪漫推向最動人的一刻💫\n\n精準爆破・零延遲\n每一秒，都精準。每一次，都同步。\n\nJINXI 今喜婚禮空爆\n把最重要的瞬間，交給今喜。\n\n預約洽詢｜官方 LINE：@jc520\n台南門市・全台服務\n\n#今喜氣球派對 #婚禮 #爆破氣球 #空爆球 #婚禮佈置", "transcript": "This is my song, only something No one will take your heart One more time, my promise is said That I'll have you", "brk": "Hook类型: 视觉震撼/高光时刻直击\n结构: 视觉高潮（亲吻爆球） → 情绪放大（浪漫氛围） → 价值/痛点（精準零延遲） → 呼吁行动（预约洽询）\n为什么火: 用求婚/婚礼最动人的瞬间（蓝白气球同步爆破）直接抓眼球，制造极强的仪式感和视觉满足。\n改编角度: 针对大马想求婚但怕尴尬的男生，展示 KL/JB 浪漫求婚高光瞬间，强调管家式零失误流程。", "my": "准备求婚的那天，你是不是也怕现场不够惊喜？\n很多男生以为，求婚一定要找很大的场地，或者花大把预算，才能让女友感动。\n其实不是这样的，真正让人动容的，从来不是场地多奢华，而是有没有用心去安排每一个细节。\n你可以试这三个方法，让你的求婚既有心思又不会手忙脚乱。\n第一步，先花点时间想想你们的故事。她喜欢什么花、什么颜色，你们是在哪里认识的？把这些回忆放进布置里面，比买再贵的道具都还要有意义。\n第二步，不要一个人默默承担所有流程。从场地推荐、布置设计，到当天的摄影录影和撤场安排，如果全部自己来，真的会很压力。你可以找我们来协助协调，把专业的事情交给管家式服务。\n第三步，求婚当天的节奏要自然。抵达前先 hint 我们，像平常一样 check-in，不要太紧张。只要流程顺了，当天的气氛自然就会到位。\n以前很多男生自己准备求婚，常常在场地和时间安排上卡住，一个人忙到焦头烂额，还要担心女友会不会发现。\n用对方法以后，你可以更安心地准备这场惊喜，把心思放在怎么对她表白。\n如果你也想给她一个难忘的时刻，可以私信我们，让我们先听听你们的故事。\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "今喜氣球派對, 婚禮, 爆破氣球, 空爆球, 婚禮佈置", "bait": false, "type": "Video", "likes": 619, "comments": 1, "er": 1.99, "followers": 31107, "date": "2026-10-17", "url": "https://www.instagram.com/p/DemE7qFJ_lE/", "video": true, "ratio": 0, "score": 2.0, "status": "未处理", "x": 0.3}, {"id": "Deb0i5bpf6n", "tracker": "proposaldecodemo 竞对", "competitor": "jinxi_balloon", "caption": "這一刻，只為妳盛放🎆🤍\n\n當煙火點亮夜空，\n他把藏在心裡的那句話，\n變成一場只屬於她的驚喜。\n\n白色花藝、浪漫氣球、璀璨煙火，\n每一個細節，都為這份心意而準備。\n\n從驚喜的安排，到求婚的瞬間，\n今喜陪你，把一生的約定說出口。💍\n\n今喜 JINXI｜求婚企劃・佈置・煙火・攝影\n預約專屬浪漫｜官方 LINE：@jc520\n\n#今喜氣球派對 #求婚 #煙火 #花藝佈置 #marryme", "transcript": "", "brk": "", "my": "", "tags": "今喜氣球派對, 求婚, 煙火, 花藝佈置, marryme", "bait": false, "type": "Video", "likes": 504, "comments": 0, "er": 1.62, "followers": 31107, "date": "2026-10-13", "url": "https://www.instagram.com/p/Deb0i5bpf6n/", "video": true, "ratio": 0, "score": 1.62, "status": "未处理", "x": 0.3}, {"id": "DeZXO4xSD58", "tracker": "proposaldecodemo 竞对", "competitor": "miiestilo.co", "caption": "From the first idea to the final setup, we plan and style birthday celebrations tailored to you. From theme planning and venue styling to décor setup and on-the-day coordination, we take care of the details so you can enjoy every moment.\n\nLet’s create a celebration that feels truly yours. 🎠", "transcript": "", "brk": "Hook类型: 痛点直击\n结构: 痛点抛出（筹备繁琐） → 方案展示（全流程代办） → 成果呈现（享受派对）\n为什么火: 精准切中想办仪式感却没时间精力的主办方痛点，直观展示专业统筹省心省力。\n改编角度: 针对想求婚但怕麻烦的男生，展示从零策划到现场执行的一条龙服务，强调“你负责求婚，剩下的交给我们”。", "my": "准备求婚，真的不需要你一个人烦恼所有细节。\n\n很多人以为，要求婚就一定要自己去联系场地、买一堆道具，还要在大太阳底下一个人偷偷摸摸去布置，搞到自己紧张得像是在打仗一样。\n\n其实不是这样的，你完全可以不用一个人面对这些繁琐的过程。\n\n第一，把场地推荐和时间安排交给我们。我们会根据你们的故事，在 KL、Selangor、Ipoh 或者 Johor 帮适合的浪漫场地做筛选，从前期的场地对接、时间安排到当天流程，都有专人帮你协调。\n\n第二，把布置设计和鲜花细节交给我们。我们提供高端客制化求婚策划，从 RM5,000 起，或者选择 RM1,800 起的入门求婚布置，我们会先听你们的故事，看她喜欢什么花、什么颜色，把这些专属元素融入设计里面，不是那种随便照着套餐图复制的冷冰冰摆设。\n\n第三，把当天的执行和撤场交给我们。求婚当天，你只需要像平常一样带她去 check-in，抵达前 hint 一下我们，剩下的摄影录影配合、现场协调以及最后的撤场安排，全部由我们的管家式服务帮你搞定。\n\n以前你可能觉得求婚是一件很头痛、很怕出错的大工程，一个人忙前忙后还容易被她发现。\n\n现在，你可以更安心地准备这场惊喜，把心思放在怎么对她表白上面就好。\n\n如果你最近也有求婚的打算，不知道该怎么开始，欢迎随时私信我们，先聊聊你们的爱情故事。\n\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "", "bait": false, "type": "Video", "likes": 112, "comments": 0, "er": 1.42, "followers": 7887, "date": "2026-10-12", "url": "https://www.instagram.com/p/DeZXO4xSD58/", "video": true, "ratio": 0, "score": 1.42, "status": "未处理", "x": 2.1}, {"id": "DfO0-4GPlDi", "tracker": "proposaldecodemo 竞对", "competitor": "miiestilo.co", "caption": "Bringing colour to every celebration.", "transcript": "ダダン!バッハ!バッハ!バッハ!", "brk": "", "my": "", "tags": "", "bait": false, "type": "Video", "likes": 90, "comments": 1, "er": 1.15, "followers": 7887, "date": "2026-11-02", "url": "https://www.instagram.com/p/DfO0-4GPlDi/", "video": true, "ratio": 0, "score": 1.18, "status": "未处理", "x": 1.8}, {"id": "DgrmyZhSu15", "tracker": "proposaldecodemo 竞对", "competitor": "miiestilo.co", "caption": "A little surprise, made with a lot of love. 🤎\n\nHe asked us to create a life-sized Butterbear doll for his wife, and seeing how touched she was made every detail worth it. A special gift she’ll always remember. 🧸✨", "transcript": "можем a new start for company in laundry beat theENT number Yeah, doing all that digital screen, I ain't gonna crash They see the glow of bigger than whiplash, turnin' my...", "brk": "Hook类型: 痛点直击\n结构: 交代客户特殊定制需求 → 展示成品细节与惊喜瞬间 → 强调感动与独一无二的纪念价值\n为什么火: 利用当下热门IP（Butterbear）结合私人定制的情感价值，精准击中女生对仪式感的向往。\n改编角度: 改编为「帮从中国来KL求婚的男生，定制双峰塔浪漫求婚布置，让她感动落泪」的客制化过程与成果展示。", "my": "准备求婚的那几天，你是不是也一个人扛下了所有细节？\n\n很多准备求婚的男生以为，只要花钱买一堆花、找最贵的地方，就能顺理成章给她一个惊喜。\n\n其实真正让人感动落泪的求婚，根本不是靠复制网上的套餐，而是有没有把你们的故事放进去。\n\n如果你也觉得毫无头绪，不妨试试这三个不用一个人烦恼的方法。\n\n第一，先花点时间整理你们的故事。想想她喜欢什么花、什么颜色、你们是在哪里认识的，从这些细节出发去设计，让她知道你一直都在用心了解她。\n\n第二，把专业的事情交给管家式服务来协调。不管是场地推荐、布置设计还是时间安排，让团队在背后帮你打理好，你只需要像平常一样带她去约会，不用一个人手忙脚乱。\n\n第三，在求婚当天保持轻松的心情。抵达前先 hint 我们一声，像平常一样 check-in 就可以了，剩下的流程和撤场安排都有专人帮你处理，让你也可以更安心地享受这一刻。\n\n以前很多本地或是从海外来 KL 求婚的男生，常常因为不熟悉场地和流程，一个人忙到焦头烂额，差点把惊喜变成惊吓。\n\n用对了管家式服务以后，不但可以省下很多自己摸索的时间，还能把心思放在最重要的人身上，给她一个真正被爱、被重视的时刻。\n\n如果你也想给她一个专属的求婚回忆，现在就私信我们，让我们先听听你们的故事。\n\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "", "bait": false, "type": "Video", "likes": 53, "comments": 0, "er": 0.67, "followers": 7887, "date": "2026-12-08", "url": "https://www.instagram.com/p/DgrmyZhSu15/", "video": true, "ratio": 0, "score": 0.67, "status": "未处理", "x": 1.0}, {"id": "DgPb0-ByM1V", "tracker": "proposaldecodemo 竞对", "competitor": "miiestilo.co", "caption": "A beautiful day, a little laughter, and memories made together. 🤍", "transcript": "I remember I loved you, came back when it mattered I saw you, standing there in the light of the window, wearing that same smile and it's been a while, but I knew it, I knew you I knew it, I knew you I knew you, all your blues like a mood ring changing colors, you did too", "brk": "Hook类型: 情感共鸣\n结构: 温馨日常画面 → 情感独白字幕 → 配合氛围感音乐\n为什么火: 用情绪化的视觉与音乐瞬间击中情怀，引发情感共鸣\n改编角度: 针对想要求婚的男生，用吉隆坡地标夜景或浪漫布置画面配上走心情歌，唤起对女友的承诺与回忆。", "my": "筹备求婚的时候，你是不是也一个人烦恼到深夜？\n\n很多男生以为，求婚一定要花很多钱租豪华场地，或者自己偷偷筹备好几个月，才算真的用心。\n\n其实不是这样的，真正让人记住的，从来不是多复杂的流程，而是那种被重视的感觉。\n\n第一步，先听你们的故事。我们会先了解她喜欢什么花、什么颜色、你们在哪里认识，再根据这些细节来设计，不是随便拿一张套餐图来复制。\n\n第二步，搞定管家式服务。从场地推荐、布置设计、时间安排、摄影录影，到当天流程及撤场安排，我们都会协助协调，让你可以更安心地准备。RM1,800 起的入门布置，或者 RM5,000 起的高端客制化，都可以按照你的需求来调整。\n\n第三步，注意求婚当天的细节。抵达前先 hint 我们，像平常一样 check-in，不要太紧张，剩下的流程和撤场交给我们来处理。\n\n以前你可能觉得求婚很麻烦，一个人找场地、对供应商、还要担心露馅，卡在很多琐碎的细节里。\n现在用管家式服务，你可以更轻松地准备，把心思留给最重要的一刻。\n\n你好，这里是 DREAM'S DAYZ 🤍\n如果你正在准备求婚，不知道从哪里开始，可以随时私信我们，跟我们聊聊你们的故事。", "tags": "", "bait": false, "type": "Video", "likes": 35, "comments": 0, "er": 0.44, "followers": 7887, "date": "2026-11-27", "url": "https://www.instagram.com/p/DgPb0-ByM1V/", "video": true, "ratio": 0, "score": 0.44, "status": "未处理", "x": 0.7}, {"id": "DfeKmQdPM9_", "tracker": "proposaldecodemo 竞对", "competitor": "miiestilo.co", "caption": "A celebration as unique as your love story 🤍\n\nFrom the ceremony setting to the finishing details, every element is thoughtfully designed to reflect your style. Let us create a bespoke outdoor wedding experience, tailored just for you.\n\nNow welcoming enquiries for customised outdoor wedding décor, design and styling.\n\n#OutdoorWedding #WeddingStyling #BespokeWedding #WeddingDecor #MiiEstiloEvents", "transcript": "We were all getting barbed off in shoes and dark clouds when I think I smiled", "brk": "Hook类型: 痛点直击（户外婚礼突发状况与情绪转变）\n结构: 突发状况（鞋子卡泥/乌云密布） → 完美布置与笑容 → 引导咨询\n为什么火: 用真实带点狼狈的筹备过程引发共鸣，对比最终的高级感求婚/婚礼现场增加反差。\n改编角度: 拍摄大马户外求婚突然下雨或场地难搞，如何被管家完美化解，吸引怕麻烦的男生。", "my": "准备在吉隆坡求婚的你，是不是一想到要自己布置场地就觉得头大？\n很多男生以为，求婚一定要花大钱包下高级餐厅，或者花好几个小时自己去搬道具、吹气球。\n其实不是这样的，你真正缺的不是创意，而是一个帮你打理好所有细节的管家式服务。\n第一步，先听你们的故事。我们会先了解她喜欢什么花、什么颜色、你们在哪里认识，再根据这些回忆来做设计，而不是拿着套餐图让你随便选。\n第二步，把繁琐的场地和时间安排交给我们。无论是场地推荐、布置设计，还是当天的摄影录影和流程协调，我们都会在背后协助你，不用你一个人手忙脚乱。\n第三步，准备好你的惊喜心情。在求婚当天，你只需要像平常一样带她去约会，抵达前先 hint 一下我们，像平常一样 check-in 就好，剩下的交给我们来处理。\n以前你可能要自己一个人烦恼各种细节，甚至担心女朋友会觉得不够惊喜；现在有了我们的协助，你可以更安心地准备，让她感受到满满的被爱和被重视。\n如果你最近正在筹备求婚，不知道从哪里开始，可以直接发个讯息给我们聊聊你们的故事。\n我们希望带给她的不只是一场漂亮的求婚，而是一个真正感受到被爱、被重视的时刻。", "tags": "OutdoorWedding, WeddingStyling, BespokeWedding, WeddingDecor, MiiEstiloEvents", "bait": false, "type": "Video", "likes": 31, "comments": 0, "er": 0.39, "followers": 7887, "date": "2026-11-08", "url": "https://www.instagram.com/p/DfeKmQdPM9_/", "video": true, "ratio": 0, "score": 0.39, "status": "未处理", "x": 0.6}]</script>
+<script>
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const SUPA = 'https://fhjmzqvelvolirobhjoe.supabase.co';
+const ANON = 'sb_publishable_E2jHOyJTDXHzSkkrhK0VRA_0qyWFmW-';
+document.getElementById('updated').textContent = '数据更新于 2026-12-08 19:53 (GMT+8)';
+
+const $ = id => document.getElementById(id);
+const I = n => '<svg class="ic"><use href="#i-' + n + '"/></svg>';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => n >= 1e6 ? (n/1e6).toFixed(1)+'M' : n >= 1e3 ? (n/1e3).toFixed(1)+'K' : String(n);
+const getKey = () => ANON;  // anon key is baked in — safe, can only change status
+const firstLine = c => ((c || '').split('\n').map(l => l.trim()).filter(Boolean)[0] || '(无文案)');
+const byRec = {}; DATA.forEach(d => byRec[d.id] = d);
+
+function toast(msg, ok) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  t.style.borderColor = ok ? 'var(--green)' : 'var(--red)';
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// ---- mission card ----
+function renderMission() {
+  const role = localStorage.getItem('tm_role') || '';
+  const name = localStorage.getItem('tm_name') || '';
+  const pend = DATA.filter(d => d.status === '未处理').length;
+  const hot = DATA.filter(d => d.status === '未处理' && (d.x || 0) >= 2).length;
+  const queue = DATA.filter(d => d.status === '拍摄中').length;
+  const done = DATA.filter(d => d.status === '已处理').length;
+  const m = $('mission');
+  if (role === 'Marketer') {
+    m.innerHTML = '<div class="mt">' + I('flame') + esc(name) + ',任务:从待挑选里选出值得拍的</div>'
+      + '<div class="md">待挑选 <b>' + pend + '</b> 条(其中真爆款 ×2+ 有 <b>' + hot + '</b> 条)'
+      + ' · 从下面清单直接选,或去雷达细看</div>';
+  } else if (role === 'Content Creator') {
+    m.innerHTML = '<div class="mt">' + I('video') + esc(name) + ',任务:清空拍摄中队列</div>'
+      + '<div class="md">队列还有 <b>' + queue + '</b> 条待做 · 已完成共 <b>' + done + '</b> 条</div>';
+  } else {
+    m.innerHTML = '<div class="mt">' + I('flame') + '团队概览</div>'
+      + '<div class="md">待挑选 <b>' + pend + '</b> 条 · 拍摄中 <b>' + queue + '</b> 条 · 已完成 <b>' + done + '</b> 条</div>';
+  }
+}
+
+function orderSections() {
+  // Marketer sees picks first; Creator sees shooting queue first
+  if ((localStorage.getItem('tm_role') || '') === 'Marketer') {
+    $('secShoot').parentNode.insertBefore($('secPick'), $('secShoot'));
+  } else {
+    $('secPick').parentNode.insertBefore($('secShoot'), $('secPick'));
+  }
+}
+
+// ---- identity ----
+function meLabel() {
+  const n = localStorage.getItem('tm_name'), r = localStorage.getItem('tm_role');
+  $('meLabel').innerHTML = n ? '<b>' + esc(n) + '</b>&nbsp;· ' + esc(r || '') : '未登记';
+}
+function showOverlay() {
+  $('oName').value = localStorage.getItem('tm_name') || '';
+  $('oRole').value = localStorage.getItem('tm_role') || 'Marketer';
+  $('overlay').classList.add('show');
+}
+$('oSave').onclick = () => {
+  const n = $('oName').value.trim();
+  if (!n) { $('oName').focus(); return; }
+  localStorage.setItem('tm_name', n);
+  localStorage.setItem('tm_role', $('oRole').value);
+  $('overlay').classList.remove('show');
+  meLabel(); orderSections(); renderMission();
+  refreshStatuses();
+};
+$('meBtn').onclick = showOverlay;
+meLabel();
+if (!localStorage.getItem('tm_name')) showOverlay();
+
+// ---- tabs ----
+document.querySelectorAll('.ntab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.ntab').forEach(x => x.classList.toggle('on', x === t));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === 'p-' + t.dataset.p));
+  if (t.dataset.p === 'radar' && !$('radarWrap').querySelector('iframe')) {
+    const f = document.createElement('iframe'); f.src = 'index.html'; $('radarWrap').appendChild(f);
+  }
+});
+
+// ---- status write ----
+async function setStatus(d, val) {
+  try {
+    const r = await fetch(SUPA + '/rest/v1/posts?post_id=eq.' + encodeURIComponent(d.id), {
+      method: 'PATCH',
+      headers: { 'apikey': ANON, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+      body: JSON.stringify({ status: val })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    d.status = val;
+    cacheStatus(d.id, val);
+    toast('✓ @' + d.competitor + ' → ' + val, true);
+  } catch (e) {
+    toast('失败: ' + e.message, false);
+  }
+  renderWork();
+}
+
+// ---- 今日工作 ----
+function pillBtn(cls, icon, label) {
+  return '<button class="pill ' + cls + '">' + I(icon) + label + '</button>';
+}
+
+function renderWork() {
+  const pend = DATA.filter(d => d.status === '未处理');
+  const shoot = DATA.filter(d => d.status === '拍摄中');
+  const done = DATA.filter(d => d.status === '已处理');
+  $('stPending').textContent = pend.length;
+  $('stShoot').textContent = shoot.length;
+  $('stDone').textContent = done.length;
+
+  // shooting queue
+  const sl = $('shootList'); sl.innerHTML = '';
+  if (!shoot.length) sl.innerHTML = '<div class="none">队列是空的 — Marketer 去爆款雷达挑几条拖进「拍摄中」</div>';
+  shoot.forEach(d => {
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = '<a class="who2" href="https://www.instagram.com/' + d.competitor + '/" target="_blank">@' + esc(d.competitor) + '</a>'
+      + ((d.x || 0) >= 2 ? '<span class="xb">×' + d.x + '</span>' : '')
+      + '<span class="hookline">' + esc(firstLine(d.caption)) + '</span>'
+      + '<a class="pill" href="' + d.url + '" target="_blank">' + I('ext') + '原帖</a>'
+      + pillBtn('ok', 'check', '完成') + pillBtn('bad', 'x', '退回');
+    const btns = r.querySelectorAll('button');
+    btns[0].onclick = () => setStatus(d, '已处理');
+    btns[1].onclick = () => setStatus(d, '未处理');
+    sl.appendChild(r);
+  });
+
+  // picks
+  const picks = pend.filter(d => (d.x || 0) >= 2).sort((a, b) => (b.x || 0) - (a.x || 0)).slice(0, 8);
+  const pl = $('pickList'); pl.innerHTML = '';
+  if (!picks.length) pl.innerHTML = '<div class="none">暂时没有 ×2 以上的未处理爆款 — 等周一自动抓新数据</div>';
+  picks.forEach(d => {
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = '<span class="xb">×' + d.x + '</span>'
+      + '<a class="who2" href="https://www.instagram.com/' + d.competitor + '/" target="_blank">@' + esc(d.competitor) + '</a>'
+      + '<span class="hookline">' + esc(firstLine(d.caption))
+      + '<small>🔥' + d.score + ' · ER ' + d.er + '% · 💬' + fmt(d.comments) + '</small></span>'
+      + '<a class="pill" href="' + d.url + '" target="_blank">' + I('ext') + '原帖</a>'
+      + pillBtn('ok', 'video', '选中拍摄') + pillBtn('bad', 'x', '跳过');
+    const btns = r.querySelectorAll('button');
+    btns[0].onclick = () => setStatus(d, '拍摄中');
+    btns[1].onclick = () => setStatus(d, '跳过');
+    pl.appendChild(r);
+  });
+  renderMission();
+}
+
+function applyStatusCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem('st_cache') || '{}');
+    Object.keys(c).forEach(rid => { const d = byRec[rid]; if (d) d.status = c[rid]; });
+  } catch (e) {}
+}
+
+function cacheStatus(rid, val) {
+  try {
+    const c = JSON.parse(localStorage.getItem('st_cache') || '{}');
+    c[rid] = val; localStorage.setItem('st_cache', JSON.stringify(c));
+  } catch (e) {}
+}
+
+// ---- live statuses from Supabase ----
+async function refreshStatuses() {
+  applyStatusCache(); renderWork();  // last-known statuses first
+  if (Date.now() - (+localStorage.getItem('st_ts') || 0) < 600000) return;  // 10-min throttle
+  localStorage.setItem('st_ts', String(Date.now()));
+  const fresh = {};
+  try {
+    const r = await fetch(SUPA + '/rest/v1/posts?select=post_id,status', { headers: { 'apikey': ANON } });
+    if (!r.ok) return;
+    (await r.json()).forEach(row => {
+      const d = byRec[row.post_id];
+      if (d) d.status = row.status || '未处理';
+      if (row.status && row.status !== '未处理') fresh[row.post_id] = row.status;
+    });
+    localStorage.setItem('st_cache', JSON.stringify(fresh));
+    renderWork();
+  } catch (e) {}
+}
+
+orderSections();
+renderMission();
+renderWork();
+refreshStatuses();
+</script>
+<script>
+(function () {
+  var bs = document.querySelectorAll('.theme button');
+  function mark() { bs.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-t') === vrTheme.get())); }); }
+  bs.forEach(function (b) { b.addEventListener('click', function () { vrTheme.set(b.getAttribute('data-t')); }); });
+  document.addEventListener('themechange', mark);
+  mark();
+})();
+</script>
+</body>
+</html>
