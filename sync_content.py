@@ -307,7 +307,19 @@ def run_actor(token, actor_id, actor_input, label, max_usd=None):
             items = _request(
                 f"https://api.apify.com/v2/datasets/{st['defaultDatasetId']}/items"
                 f"?token={token}&clean=true", timeout=120)
-            return items if isinstance(items, list) else []
+            items = items if isinstance(items, list) else []
+            if not items:
+                # an empty result with a green run: show why (the actor's own log)
+                try:
+                    log = _request(f"https://api.apify.com/v2/actor-runs/{run_id}/log"
+                                   f"?token={token}", timeout=30)
+                    log = log.decode("utf-8", "replace") if isinstance(log, bytes) else str(log)
+                    print("  0 results. Actor log (last lines):")
+                    for line in log.strip().splitlines()[-25:]:
+                        print("    | " + line[:300])
+                except Exception as exc:
+                    print(f"  0 results (could not read the actor log: {exc})")
+            return items
         if st["status"] in ("FAILED", "ABORTED", "TIMED-OUT"):
             raise RuntimeError(f"Apify run ended: {st['status']}")
     # abort so a run nobody will fetch stops billing
