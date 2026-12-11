@@ -25,7 +25,7 @@ CDN links let previously skipped videos transcribe); status / transcript /
 ai_breakdown are never in the payload, so worked rows are never clobbered.
 engagement_rate and viral_score are generated columns — never written.
 
-Env (required): TRACKER ("IG" or "AI"), APIFY_TOKEN, SUPABASE_URL,
+Env (required): TRACKER ("IG", "FB" or "AI"), APIFY_TOKEN, SUPABASE_URL,
                 SUPABASE_SERVICE_ROLE_KEY
 Env (tuning, all optional -- set as GitHub Actions *Variables*):
      MIN_ER (0.02)  MIN_COMMENTS (15)  MIN_ENGAGE (20)  OUTLIER_X (1.5)
@@ -35,6 +35,7 @@ Env (tuning, all optional -- set as GitHub Actions *Variables*):
 
 import json
 import os
+import re
 import statistics
 import sys
 import time
@@ -116,11 +117,43 @@ def sb(path, method="GET", data=None, prefer=None):
 # ---------------------------------------------------------------------------
 
 
+def fb_handle(n):
+    """Facebook page link / @name / plain name -> page slug (or numeric id)."""
+    n = (n or "").strip()
+    if "facebook.com" in n or "fb.com" in n:
+        if "://" not in n:
+            n = "https://" + n
+        u = urllib.parse.urlparse(n)
+        qs = urllib.parse.parse_qs(u.query)
+        if u.path.rstrip("/").endswith("profile.php") and qs.get("id"):
+            return qs["id"][0]
+        parts = [p for p in u.path.split("/") if p]
+        if parts and parts[0] in ("pg", "people") and len(parts) > 1:
+            parts = parts[1:]
+        if not parts or parts[0] in ("watch", "reel", "share", "groups", "events",
+                                     "photo", "photo.php", "story.php", "permalink.php"):
+            return ""
+        n = parts[0]
+    return n.lstrip("@").strip().lower()
+
+
+def fb_page_url(h):
+    return (f"https://www.facebook.com/profile.php?id={h}" if h.isdigit()
+            else f"https://www.facebook.com/{h}")
+
+
 def fetch_competitors():
     rows = sb(f"competitors?select=username&tracker=eq.{TRACKER}&active=is.true")
     names = []
     for r in rows:
         n = (r.get("username") or "").strip()
+        if TRACKER == "FB":
+            h = fb_handle(n)
+            if not h:
+                print(f"  WARNING: skipping non-page link: {n[:60]}")
+                continue
+            names.append(h)
+            continue
         if "instagram.com" in n:
             parts = [p for p in urllib.parse.urlparse(n).path.split("/") if p]
             if not parts or parts[0] in ("p", "reel", "reels", "stories", "tv"):
@@ -218,9 +251,19 @@ def post_type(p):
                  "Video" if p.get("isVideo") else "Image")
 
 
-def to_rows(posts, followers_map, today):
-    """Group the scrape by account, judge each account against ITSELF, and
-    guarantee every account contributes its best few posts."""
+def _rec(row):
+    likes, comments, fol = row["likes"], row["comments"], row["followers"]
+    return {
+        "row": row,
+        "eng": likes + comments,
+        "er": (likes + comments) / fol,
+        "comments": comments,
+        # same weighting the dashboard sorts by, so "top N" means the same thing
+        "score": (likes + comments * 3) / fol * 100,
+    }
+
+
+def ig_by_comp(posts, followers_map, today):
     by_comp, nofol, broken = {}, 0, 0
     for p in posts:
         if p.get("error") or not p.get("shortCode"):
@@ -232,35 +275,95 @@ def to_rows(posts, followers_map, today):
         if not fol:
             nofol += 1
             continue
-        likes = int(p.get("likesCount") or p.get("likes") or 0)
-        comments = int(p.get("commentsCount") or p.get("comments") or 0)
         pt = post_type(p)
         tags = p.get("hashtags") or []
-        by_comp.setdefault(u, []).append({
-            "row": {
-                "post_id": p["shortCode"],
-                "tracker": TRACKER,
-                "competitor": u,
-                "caption": (p.get("caption") or "")[:5000],
-                "post_type": pt,
-                "likes": likes,
-                "comments": comments,
-                "followers": fol,
-                "post_date": parse_date(p.get("timestamp")),
-                "post_url": f"https://www.instagram.com/p/{p['shortCode']}/",
-                "thumbnail_url": p.get("displayUrl") or p.get("imageUrl") or None,
-                "video_url": p.get("videoUrl") or None,
-                "hashtags": ", ".join(tags) if isinstance(tags, list) else str(tags),
-                "is_video": bool(p.get("isVideo") or pt in ("Video", "Reel")),
-                "last_synced": today,
-            },
-            "eng": likes + comments,
-            "er": (likes + comments) / fol,
-            "comments": comments,
-            # same weighting the dashboard sorts by, so "top N" means the same thing
-            "score": (likes + comments * 3) / fol * 100,
-        })
+        by_comp.setdefault(u, []).append(_rec({
+            "post_id": p["shortCode"],
+            "tracker": TRACKER,
+            "competitor": u,
+            "caption": (p.get("caption") or "")[:5000],
+            "post_type": pt,
+            "likes": int(p.get("likesCount") or p.get("likes") or 0),
+            "comments": int(p.get("commentsCount") or p.get("comments") or 0),
+            "followers": fol,
+            "post_date": parse_date(p.get("timestamp")),
+            "post_url": f"https://www.instagram.com/p/{p['shortCode']}/",
+            "thumbnail_url": p.get("displayUrl") or p.get("imageUrl") or None,
+            "video_url": p.get("videoUrl") or None,
+            "hashtags": ", ".join(tags) if isinstance(tags, list) else str(tags),
+            "is_video": bool(p.get("isVideo") or pt in ("Video", "Reel")),
+            "last_synced": today,
+        }))
+    return by_comp, nofol, broken
 
+
+def _int(v):
+    if isinstance(v, dict):
+        v = v.get("count") or v.get("total_count") or 0
+    try:
+        return int(float(v or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def fb_by_comp(posts, followers_map, today):
+    """Facebook pages: apify~facebook-posts-scraper output -> rows.
+    `likes` on FB = total reactions (all emoji), the closest match to IG likes."""
+    by_comp, nofol, broken = {}, 0, 0
+    for p in posts:
+        pid = str(p.get("postId") or p.get("id") or "").strip()
+        url = p.get("url") or p.get("topLevelUrl") or ""
+        if p.get("error") or not (pid or url):
+            broken += 1
+            continue
+        if not pid:
+            pid = re.sub(r"\W+", "_", url.split("facebook.com/")[-1])[:80]
+        # which tracked page this post belongs to: the input URL echoed back
+        u = (fb_handle(p.get("facebookUrl") or p.get("inputUrl") or "")
+             or fb_handle((p.get("user") or {}).get("profileUrl") or "")
+             or (p.get("pageName") or "").strip().lower())
+        fol = followers_map.get(u, 0)
+        if not fol:
+            nofol += 1
+            continue
+        media = p.get("media") or []
+        m0 = media[0] if media and isinstance(media[0], dict) else {}
+        kind = (m0.get("__typename") or m0.get("type") or "").lower()
+        is_video = bool(p.get("isVideo") or "video" in kind
+                        or "/videos/" in url or "/reel/" in url or "/watch" in url)
+        direct = (p.get("videoUrl") or m0.get("videoUrl") or m0.get("video_url")
+                  or m0.get("playable_url") or m0.get("browser_native_hd_url")
+                  or m0.get("browser_native_sd_url"))
+        thumb = (m0.get("thumbnail") or (m0.get("photo_image") or {}).get("uri")
+                 or (m0.get("image") or {}).get("uri") if m0 else None)
+        text = p.get("text") or p.get("postText") or ""
+        tags = re.findall(r"#([\w\u4e00-\u9fff]+)", text)
+        by_comp.setdefault(u, []).append(_rec({
+            "post_id": "fb_" + pid,
+            "tracker": TRACKER,
+            "competitor": u,
+            "caption": text[:5000],
+            "post_type": ("Reel" if "/reel/" in url else "Video") if is_video
+                         else ("Image" if m0 else "Text"),
+            "likes": _int(p.get("likes") or p.get("reactionsCount")
+                          or p.get("topReactionsCount")),
+            "comments": _int(p.get("comments") or p.get("commentsCount")),
+            "followers": fol,
+            "post_date": parse_date(p.get("time") or p.get("timestamp")),
+            "post_url": url or f"https://www.facebook.com/{pid}",
+            "thumbnail_url": thumb or None,
+            # no direct mp4? keep the post link: transcribe_videos.py fetches it with yt-dlp
+            "video_url": (direct or url or None) if is_video else None,
+            "hashtags": ", ".join(dict.fromkeys(tags)),
+            "is_video": is_video,
+            "last_synced": today,
+        }))
+    return by_comp, nofol, broken
+
+
+def to_rows(by_comp, nofol, broken):
+    """Judge each account against ITSELF and guarantee every account
+    contributes its best few posts."""
     rows, below_total, rescued_total = [], 0, 0
     print(f"  {'账号':<24}{'抓到':>5}{'入选':>5}{'补位':>5}  基准/中位互动")
     for u in sorted(by_comp):
@@ -355,29 +458,56 @@ def main():
           f"engagements>={OUTLIER_X}x own median | floor {MIN_ENGAGE} | "
           f"keep {TOP_N_PER_COMP}-{MAX_PER_COMP} per account")
 
-    profiles = run_actor(token, "apify~instagram-profile-scraper",
-                         {"usernames": names}, "Step 1 profiles")
-    followers = {}
-    for pr in profiles:
-        u = (pr.get("username") or "").lower().strip()
-        c = pr.get("followersCount") or pr.get("followers") or 0
-        if u and c:
-            followers[u] = int(c)
-    print(f"  followers for {len(followers)}/{len(names)}")
-
-    try:
-        suggest_competitors(profiles)
-    except Exception as exc:
-        print(f"[Suggest] skipped ({exc})")
-
-    posts = run_actor(token, "apify~instagram-post-scraper",
-                      {"username": names, "resultsLimit": RESULTS_LIMIT,
-                       "onlyPostsNewerThan": f"{DAYS_BACK} days"}, "Step 2 posts")
-    print(f"  scraped {len(posts)} posts (last {DAYS_BACK} days, "
-          f"<= {RESULTS_LIMIT}/account)")
-
     today = datetime.now(timezone.utc).date().isoformat()
-    rows = to_rows(posts, followers, today)
+    if TRACKER == "FB":
+        urls = [{"url": fb_page_url(h)} for h in names]
+        pages = run_actor(token, "apify~facebook-pages-scraper",
+                          {"startUrls": urls}, "Step 1 pages")
+        followers = {}
+        for pr in pages:
+            c = _int(pr.get("followers") or pr.get("followersCount")
+                     or pr.get("likes"))
+            if not c:
+                continue
+            for k in (pr.get("facebookUrl"), pr.get("inputUrl"),
+                      pr.get("pageUrl"), pr.get("url")):
+                h = fb_handle(k or "")
+                if h:
+                    followers[h] = c
+            if pr.get("pageId"):
+                followers[str(pr["pageId"])] = c
+            if pr.get("title") or pr.get("pageName"):
+                followers[(pr.get("title") or pr.get("pageName")).strip().lower()] = c
+        print(f"  followers for {sum(1 for h in names if h in followers)}/{len(names)}")
+        posts = run_actor(token, "apify~facebook-posts-scraper",
+                          {"startUrls": urls, "resultsLimit": RESULTS_LIMIT,
+                           "onlyPostsNewerThan": f"{DAYS_BACK} days"}, "Step 2 posts")
+        print(f"  scraped {len(posts)} posts (last {DAYS_BACK} days, "
+              f"<= {RESULTS_LIMIT}/page)")
+        rows = to_rows(*fb_by_comp(posts, followers, today))
+    else:
+        profiles = run_actor(token, "apify~instagram-profile-scraper",
+                             {"usernames": names}, "Step 1 profiles")
+        followers = {}
+        for pr in profiles:
+            u = (pr.get("username") or "").lower().strip()
+            c = pr.get("followersCount") or pr.get("followers") or 0
+            if u and c:
+                followers[u] = int(c)
+        print(f"  followers for {len(followers)}/{len(names)}")
+
+        try:
+            suggest_competitors(profiles)
+        except Exception as exc:
+            print(f"[Suggest] skipped ({exc})")
+
+        posts = run_actor(token, "apify~instagram-post-scraper",
+                          {"username": names, "resultsLimit": RESULTS_LIMIT,
+                           "onlyPostsNewerThan": f"{DAYS_BACK} days"}, "Step 2 posts")
+        print(f"  scraped {len(posts)} posts (last {DAYS_BACK} days, "
+              f"<= {RESULTS_LIMIT}/account)")
+        rows = to_rows(*ig_by_comp(posts, followers, today))
+
     if rows:
         for i in range(0, len(rows), 100):
             sb("posts?on_conflict=post_id", method="POST", data=rows[i:i+100],

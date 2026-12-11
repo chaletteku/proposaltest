@@ -117,3 +117,15 @@ insert into competitors (username, tracker, active) values
   ('换成竞对4', 'IG', true),
   ('换成竞对5', 'IG', true)
 on conflict do nothing;
+
+-- ============================================================
+-- (可选)Facebook 专页竞对 —— 同一个网页里会多一个「FB」分页
+--   tracker 填 'FB';username 填专页链接里的名字,或直接贴专页链接都可以
+--   ✅ jinxiballoon    ✅ https://www.facebook.com/jinxiballoon
+--   只能追踪【公开专页 Page】,个人号 / 群组抓不到
+--   想加就把下面 -- 去掉再 Run
+-- ============================================================
+-- insert into competitors (username, tracker, active) values
+--   ('换成FB专页1', 'FB', true),
+--   ('换成FB专页2', 'FB', true)
+-- on conflict do nothing;

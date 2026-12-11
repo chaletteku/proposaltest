@@ -8,6 +8,11 @@ insert into competitors (username, tracker, active) values
   ('新竞对3', 'IG', true)
 on conflict do nothing;
 
+-- Facebook 专页竞对:tracker 填 'FB',贴专页链接或专页名字都可以
+-- insert into competitors (username, tracker, active) values
+--   ('https://www.facebook.com/新FB专页', 'FB', true)
+-- on conflict do nothing;
+
 -- 想停掉某个竞对(保留数据,只是不再抓):
 -- update competitors set active = false where lower(username) = lower('要停的账号名');
 

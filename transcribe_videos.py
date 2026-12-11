@@ -2,7 +2,8 @@
 """
 Video Transcription — Supabase edition
 ---------------------------------------
-Downloads recently-synced reels and transcribes them with local Whisper,
+Downloads recently-synced reels (IG mp4 links, or FB post links via
+yt-dlp) and transcribes them with local Whisper,
 writing transcripts to the Supabase `posts` table.
 
 A transcript is saved in its own step: if Whisper succeeded, a failed write
@@ -73,6 +74,40 @@ def download(url, path):
             f.write(chunk)
 
 
+def is_page_link(url):
+    """Facebook gives a post link, not an mp4 — those go through yt-dlp."""
+    host = urllib.parse.urlparse(url or "").netloc.lower()
+    return any(h in host for h in ("facebook.com", "fb.watch", "fb.com"))
+
+
+class Gone(Exception):
+    pass
+
+
+def download_page_video(url, path):
+    import subprocess
+    out = path[:-4]
+    try:
+        os.unlink(path)  # yt-dlp refuses to overwrite the empty temp file
+    except OSError:
+        pass
+    cmd = ["yt-dlp", "-q", "--no-warnings", "--no-playlist",
+           "-f", "ba/b[height<=480]/b", "-o", out + ".%(ext)s", url]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    if r.returncode != 0:
+        err = (r.stderr or r.stdout or "").strip()
+        if any(k in err.lower() for k in ("login", "private", "unavailable",
+                                          "not available", "no video", "404")):
+            raise Gone(err[:200])
+        raise RuntimeError(err[:200] or f"yt-dlp exit {r.returncode}")
+    folder = os.path.dirname(out) or "."
+    base = os.path.basename(out)
+    for f in os.listdir(folder):
+        if f.startswith(base + "."):
+            return os.path.join(folder, f)
+    raise RuntimeError("yt-dlp produced no file")
+
+
 def main():
     if not SUPABASE_URL or not os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
         print("ERROR: SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY required")
@@ -104,12 +139,20 @@ def main():
         try:
             with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f:
                 tmp_path = f.name
-            download(it["video_url"], tmp_path)
+            if is_page_link(it["video_url"]):
+                media = download_page_video(it["video_url"], tmp_path)
+                if media != tmp_path:
+                    tmp_path = media
+            else:
+                download(it["video_url"], tmp_path)
             result = model.transcribe(tmp_path, fp16=False)
             text = (result.get("text") or "").strip() or "(无口播内容)"
         except urllib.error.HTTPError as exc:
             gone = exc.code in (401, 403, 404, 410)
             print(f"  {'GONE' if gone else 'TRANSIENT'}: HTTP {exc.code}")
+        except Gone as exc:
+            gone = True
+            print(f"  GONE: {exc}")
         except Exception as exc:
             print(f"  TRANSIENT: {exc}")
         finally:

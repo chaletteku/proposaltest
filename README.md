@@ -1,6 +1,6 @@
 # 📡 爆款雷达 · 网页版(不用碰终端)
 
-每周自动抓竞对 IG 爆款 → 转录口播 → AI 拆解 → **改写成你自己语气的口播稿** → 生成可拖拽管理的 dashboard。
+每周自动抓竞对 IG + FB 爆款 → 转录口播 → AI 拆解 → **改写成你自己语气的口播稿** → 生成可拖拽管理的 dashboard。
 
 **这个版本全程在网页上点鼠标就能装好,不用打任何指令。** 照下面 6 步走,约 20 分钟。
 
@@ -193,3 +193,37 @@ Supabase 左下角 **Settings → API Keys**,复制三样(先放记事本):
 1. **secret key**(`sb_secret_` 开头)只进 Secrets,不要贴到别处或发群里
 2. 仓库是 Public——竞对数据和 AI 拆解任何人拿到链接都能看到,介意就别用免费版
 3. `schema.sql` 里的安全锁那段不要删
+
+---
+
+## ➕ 加 Facebook 竞对(同一个网页,多一个 FB 分页)
+
+装好 IG 版之后,FB **不用另外装**,也不用加新钥匙 —— 同一个 Apify / Supabase / Gemini。
+
+1. Supabase → **SQL Editor** → New query,贴这段(换成你的 FB 专页)→ **Run**:
+
+   ```sql
+   insert into competitors (username, tracker, active) values
+     ('https://www.facebook.com/竞对专页1', 'FB', true),
+     ('https://www.facebook.com/竞对专页2', 'FB', true)
+   on conflict do nothing;
+   ```
+
+   - `tracker` 一定填 **`FB`**(大写)
+   - 贴专页链接、或只填链接里的名字都可以
+   - 只抓得到**公开专页(Page)**,个人号、群组抓不到
+
+2. 仓库 → **Actions** → **Sync Content** → **Run workflow**。跑完五个全绿,网页上方会出现 **全部 / IG / FB** 切换,卡片左上角有 `FB` 标签。
+
+| 想调的 | 怎么做 |
+|---|---|
+| FB 每个专页抓几条 | Variables 加 `FB_RESULTS_LIMIT`(不加就跟 `RESULTS_LIMIT`,预设 50)—— 影响 Apify 花费 |
+| 停一个 FB 专页 | Supabase → competitors → 那一行 `active` 取消勾 |
+
+**FB 跟 IG 的差别**
+
+- 「赞」= FB 所有表情反应(👍❤️😆…)加起来,粉丝数 = 专页粉丝(followers)。公式跟 IG 一样,所以两边可以一起排
+- 视频口播稿用 yt-dlp 下载 FB 视频再转录;少数视频 FB 不让下载,会显示没有口播稿,但 AI 拆解照样用文案做
+- 网页里 FB 帖子用 Facebook 官方 embed 播放
+- FB 那一步出错不会挡住 IG —— IG 的转录、拆解、网页照样更新
+
