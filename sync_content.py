@@ -25,12 +25,13 @@ CDN links let previously skipped videos transcribe); status / transcript /
 ai_breakdown are never in the payload, so worked rows are never clobbered.
 engagement_rate and viral_score are generated columns — never written.
 
-Env (required): TRACKER ("IG", "FB" or "AI"), APIFY_TOKEN, SUPABASE_URL,
+Env (required): TRACKER ("IG", "FB", "TT" or "AI"), APIFY_TOKEN, SUPABASE_URL,
                 SUPABASE_SERVICE_ROLE_KEY
 Env (tuning, all optional -- set as GitHub Actions *Variables*):
      MIN_ER (0.02)  MIN_COMMENTS (15)  MIN_ENGAGE (20)  OUTLIER_X (1.5)
      TOP_N_PER_COMP (3)  MAX_PER_COMP (15)  DAYS_BACK (60)
      RESULTS_LIMIT (50)  MAX_ROWS (2500)
+     TT_MAX_USD (0.75) -- hard spending cap for one TikTok run
 """
 
 import json
@@ -77,6 +78,10 @@ MAX_PER_COMP   = _envi("MAX_PER_COMP", 15)    # cap per account, so one big
 DAYS_BACK      = _envi("DAYS_BACK", 60)       # lookback window (free volume)
 RESULTS_LIMIT  = _envi("RESULTS_LIMIT", 50)   # posts scraped per account (costs $)
 MAX_ROWS       = _envi("MAX_ROWS", 2500)      # dashboard payload cap
+# TikTok's scraper bills per video. Apify stops the run at this many dollars,
+# so four weekly runs (4 x 0.75 = $3) plus IG/FB stay inside the free $5/month.
+TT_MAX_USD     = _envf("TT_MAX_USD", 0.75)
+TT_USD_PER_VIDEO = 0.0037                     # free-plan price per result
 
 
 # ---------------------------------------------------------------------------
@@ -142,11 +147,33 @@ def fb_page_url(h):
             else f"https://www.facebook.com/{h}")
 
 
+def tt_handle(n):
+    """TikTok profile link / @name / plain name -> username (no @, lowercase).
+    Video links and short links (vm.tiktok.com/...) carry no username -> ''."""
+    n = (n or "").strip()
+    if "tiktok.com" in n:
+        if "://" not in n:
+            n = "https://" + n
+        parts = [p for p in urllib.parse.urlparse(n).path.split("/") if p]
+        if not parts or not parts[0].startswith("@"):
+            return ""
+        n = parts[0]
+    return n.lstrip("@").strip().lower()
+
+
 def fetch_competitors():
     rows = sb(f"competitors?select=username&tracker=eq.{TRACKER}&active=is.true")
     names = []
     for r in rows:
         n = (r.get("username") or "").strip()
+        if TRACKER == "TT":
+            h = tt_handle(n)
+            if not h:
+                print(f"  WARNING: skipping non-profile link: {n[:60]}")
+                continue
+            if h not in names:
+                names.append(h)
+            continue
         if TRACKER == "FB":
             h = fb_handle(n)
             if not h:
@@ -199,9 +226,10 @@ def suggest_competitors(profile_items):
 # ---------------------------------------------------------------------------
 
 
-def run_actor(token, actor_id, actor_input, label):
+def run_actor(token, actor_id, actor_input, label, max_usd=None):
     print(f"[{label}] {actor_id}...")
-    result = _request(f"https://api.apify.com/v2/acts/{actor_id}/runs?token={token}",
+    cap = f"&maxTotalChargeUsd={max_usd:.2f}" if max_usd else ""
+    result = _request(f"https://api.apify.com/v2/acts/{actor_id}/runs?token={token}{cap}",
                       "POST", actor_input, timeout=120)
     run_id = result["data"]["id"]
     print(f"  run {run_id}")
@@ -361,6 +389,89 @@ def fb_by_comp(posts, followers_map, today):
     return by_comp, nofol, broken
 
 
+def tt_by_comp(posts, today):
+    """TikTok: clockworks~tiktok-scraper output -> rows.
+    One scrape returns the videos AND the author's follower count, so there is
+    no separate profile step. `likes` = hearts (diggCount); plays / shares /
+    saves go to their own columns (views / shares / saves)."""
+    from datetime import timedelta
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=DAYS_BACK)).date().isoformat()
+    by_comp, nofol, broken, old = {}, 0, 0, 0
+    for p in posts:
+        vid = str(p.get("id") or "").strip()
+        if p.get("error") or not vid:
+            if p.get("error"):
+                print(f"  WARNING: {str(p.get('input') or p.get('url') or '')[:50]} "
+                      f"-> {str(p.get('error'))[:80]}")
+            broken += 1
+            continue
+        am = p.get("authorMeta") or {}
+        u = (am.get("name") or tt_handle(p.get("input") or "") or "").strip().lower()
+        fol = _int(am.get("fans"))
+        if not u or not fol:
+            nofol += 1
+            continue
+        day = parse_date(p.get("createTimeISO") or p.get("createTime"))
+        # date filter done here, not on Apify: their date filter is a paid add-on
+        if day and day < cutoff:
+            old += 1
+            continue
+        vm = p.get("videoMeta") or {}
+        text = p.get("text") or ""
+        tags = [h.get("name") for h in (p.get("hashtags") or [])
+                if isinstance(h, dict) and h.get("name")]
+        url = p.get("webVideoUrl") or f"https://www.tiktok.com/@{u}/video/{vid}"
+        slides = bool(p.get("isSlideshow"))
+        by_comp.setdefault(u, []).append(_rec({
+            "post_id": "tt_" + vid,
+            "tracker": TRACKER,
+            "competitor": u,
+            "caption": text[:5000],
+            "post_type": "Carousel" if slides else "Video",
+            "likes": _int(p.get("diggCount")),
+            "comments": _int(p.get("commentCount")),
+            "followers": fol,
+            "views": _int(p.get("playCount")),
+            "shares": _int(p.get("shareCount")),
+            "saves": _int(p.get("collectCount")),
+            "post_date": day,
+            "post_url": url,
+            "thumbnail_url": vm.get("coverUrl") or vm.get("originalCoverUrl") or None,
+            # the post link, not an mp4: transcribe_videos.py fetches it with yt-dlp
+            "video_url": None if slides else url,
+            "hashtags": ", ".join(dict.fromkeys(tags)),
+            "is_video": not slides,
+            "last_synced": today,
+        }))
+    if old:
+        print(f"  {old} videos older than {DAYS_BACK} days skipped")
+    return by_comp, nofol, broken
+
+
+EXTRA_COLS = ("views", "shares", "saves")
+
+
+def upsert(rows):
+    """Write rows. A database created before the TikTok columns existed
+    rejects them (PGRST204) -- retry without, so the sync still lands, and
+    print the one line of SQL that adds them."""
+    def write(batch_rows):
+        for i in range(0, len(batch_rows), 100):
+            sb("posts?on_conflict=post_id", method="POST", data=batch_rows[i:i+100],
+               prefer="resolution=merge-duplicates,return=minimal")
+    try:
+        write(rows)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 400 or not any(c in rows[0] for c in EXTRA_COLS):
+            raise
+        print("  NOTE: posts 表还没有 views / shares / saves 这三列 —— 这次先不存播放数。")
+        print("        到 Supabase → SQL Editor 跑这一句,下次同步就会有:")
+        print("        alter table posts add column if not exists views bigint, "
+              "add column if not exists shares integer, "
+              "add column if not exists saves integer;")
+        write([{k: v for k, v in r.items() if k not in EXTRA_COLS} for r in rows])
+
+
 def to_rows(by_comp, nofol, broken):
     """Judge each account against ITSELF and guarantee every account
     contributes its best few posts."""
@@ -459,7 +570,30 @@ def main():
           f"keep {TOP_N_PER_COMP}-{MAX_PER_COMP} per account")
 
     today = datetime.now(timezone.utc).date().isoformat()
-    if TRACKER == "FB":
+    if TRACKER == "TT":
+        # one actor, one run: videos + follower counts together. No Apify date
+        # filter and no video download -- both are paid add-ons we don't need.
+        cap = max(TT_MAX_USD, 0.5)            # 0.5 is the lowest cap Apify accepts
+        fit = int(cap / TT_USD_PER_VIDEO / max(len(names), 1))
+        est = len(names) * RESULTS_LIMIT * TT_USD_PER_VIDEO
+        print(f"  预计花费 <= ${est:.2f}(上限 ${cap:.2f},到了就自动停)")
+        if est > cap:
+            print(f"  NOTE: {len(names)} 个账号 x {RESULTS_LIMIT} 条 超过上限,"
+                  f"这次每个账号只抓 {fit} 条。想抓更多:减少账号,"
+                  f"或在 Variables 把 TT_MAX_USD 调高(会多花 Apify 额度)。")
+        per = max(1, min(RESULTS_LIMIT, fit))
+        posts = run_actor(token, "clockworks~tiktok-scraper",
+                          {"profiles": names, "resultsPerPage": per,
+                           "profileScrapeSections": ["videos"],
+                           "profileSorting": "latest",
+                           "shouldDownloadVideos": False,
+                           "shouldDownloadCovers": False,
+                           "downloadSubtitlesOptions": "NEVER_DOWNLOAD_SUBTITLES"},
+                          "TikTok videos", max_usd=cap)
+        print(f"  scraped {len(posts)} videos (<= {per}/account, "
+              f"keeping the last {DAYS_BACK} days)")
+        rows = to_rows(*tt_by_comp(posts, today))
+    elif TRACKER == "FB":
         urls = [{"url": fb_page_url(h)} for h in names]
         pages = run_actor(token, "apify~facebook-pages-scraper",
                           {"startUrls": urls}, "Step 1 pages")
@@ -509,9 +643,7 @@ def main():
         rows = to_rows(*ig_by_comp(posts, followers, today))
 
     if rows:
-        for i in range(0, len(rows), 100):
-            sb("posts?on_conflict=post_id", method="POST", data=rows[i:i+100],
-               prefer="resolution=merge-duplicates,return=minimal")
+        upsert(rows)
         print(f"[Upsert] {len(rows)} rows written")
 
         # An IG 403 usually means the CDN signature expired, not that the video

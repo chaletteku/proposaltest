@@ -2,8 +2,8 @@
 """
 Video Transcription — Supabase edition
 ---------------------------------------
-Downloads recently-synced reels (IG mp4 links, or FB post links via
-yt-dlp) and transcribes them with local Whisper,
+Downloads recently-synced reels (IG mp4 links, or FB / TikTok post links
+via yt-dlp) and transcribes them with local Whisper,
 writing transcripts to the Supabase `posts` table.
 
 A transcript is saved in its own step: if Whisper succeeded, a failed write
@@ -75,9 +75,9 @@ def download(url, path):
 
 
 def is_page_link(url):
-    """Facebook gives a post link, not an mp4 — those go through yt-dlp."""
+    """Facebook / TikTok give a post link, not an mp4 — those go through yt-dlp."""
     host = urllib.parse.urlparse(url or "").netloc.lower()
-    return any(h in host for h in ("facebook.com", "fb.watch", "fb.com"))
+    return any(h in host for h in ("facebook.com", "fb.watch", "fb.com", "tiktok.com"))
 
 
 class Gone(Exception):

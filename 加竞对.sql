@@ -13,6 +13,14 @@ on conflict do nothing;
 --   ('https://www.facebook.com/新FB专页', 'FB', true)
 -- on conflict do nothing;
 
+-- TikTok 竞对:tracker 填 'TT',贴账号名或主页链接都可以(不要贴视频链接)
+-- insert into competitors (username, tracker, active) values
+--   ('https://www.tiktok.com/@新TikTok账号', 'TT', true)
+-- on conflict do nothing;
+
+-- 第一次加 TikTok、而且数据库是以前建的?先跑这一句,才存得到播放数:
+-- alter table posts add column if not exists views bigint, add column if not exists shares integer, add column if not exists saves integer;
+
 -- 想停掉某个竞对(保留数据,只是不再抓):
 -- update competitors set active = false where lower(username) = lower('要停的账号名');
 

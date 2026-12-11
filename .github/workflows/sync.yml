@@ -5,6 +5,11 @@ on:
     # 默认:每周一 11:00 大马时间(UTC 03:00)。想改时间就编辑这一行的 cron。
     - cron: "0 3 * * 1"
   workflow_dispatch:
+    inputs:
+      tiktok_only:
+        description: "只抓 TikTok(不重抓 IG / FB,省 Apify 额度)"
+        type: boolean
+        default: false
 
 jobs:
   sync:
@@ -15,6 +20,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Sync competitors
+        if: ${{ !inputs.tiktok_only }}
         env:
           TRACKER: IG
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
@@ -24,6 +30,7 @@ jobs:
       # Facebook 专页:competitors 表里 tracker = 'FB' 的才会抓;一个都没有就直接跳过,不花钱。
       # FB 出错不挡 IG —— 后面的转录/拆解/网页照样跑。
       - name: Sync Facebook pages
+        if: ${{ !inputs.tiktok_only }}
         continue-on-error: true
         env:
           TRACKER: FB
@@ -31,4 +38,16 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           RESULTS_LIMIT: ${{ vars.FB_RESULTS_LIMIT || vars.RESULTS_LIMIT }}
+        run: python sync_content.py
+      # TikTok 账号:competitors 表里 tracker = 'TT' 的才会抓;一个都没有就直接跳过,不花钱。
+      # TikTok 按条收费,所以预设每个账号只抓最新 20 条(想多抓:Variables 加 TT_RESULTS_LIMIT)。
+      - name: Sync TikTok accounts
+        continue-on-error: true
+        env:
+          TRACKER: TT
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESULTS_LIMIT: ${{ vars.TT_RESULTS_LIMIT || '20' }}
+          TT_MAX_USD: ${{ vars.TT_MAX_USD }}
         run: python sync_content.py

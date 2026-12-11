@@ -1,6 +1,6 @@
 # 📡 爆款雷达 · 网页版(不用碰终端)
 
-每周自动抓竞对 IG + FB 爆款 → 转录口播 → AI 拆解 → **改写成你自己语气的口播稿** → 生成可拖拽管理的 dashboard。
+每周自动抓竞对 IG + FB + TikTok 爆款 → 转录口播 → AI 拆解 → **改写成你自己语气的口播稿** → 生成可拖拽管理的 dashboard。
 
 **这个版本全程在网页上点鼠标就能装好,不用打任何指令。** 照下面 6 步走,约 20 分钟。
 
@@ -227,3 +227,61 @@ Supabase 左下角 **Settings → API Keys**,复制三样(先放记事本):
 - 网页里 FB 帖子用 Facebook 官方 embed 播放
 - FB 那一步出错不会挡住 IG —— IG 的转录、拆解、网页照样更新
 
+---
+
+## ➕ 加 TikTok 竞对(同一个网页,多一个 TikTok 分页)
+
+跟 FB 一样**不用另外装**,也不用加新钥匙 —— 同一个 Apify / Supabase / Gemini。
+
+1. Supabase → **SQL Editor** → New query,贴这段(换成你的 TikTok 账号)→ **Run**:
+
+   ```sql
+   -- 让数据库存得下 播放 / 分享 / 收藏(只需跑一次,重跑也没事)
+   alter table posts add column if not exists views  bigint;
+   alter table posts add column if not exists shares integer;
+   alter table posts add column if not exists saves  integer;
+
+   insert into competitors (username, tracker, active) values
+     ('竞对TikTok账号1', 'TT', true),
+     ('https://www.tiktok.com/@竞对TikTok账号2', 'TT', true)
+   on conflict do nothing;
+   ```
+
+   - `tracker` 一定填 **`TT`**(大写)
+   - 填账号名、带 `@`、或贴**主页**链接都可以
+   - ❌ 不要贴视频链接,也不要贴 `vm.tiktok.com` 短链接(里面没有账号名,会被跳过)
+   - 只抓得到**公开账号**
+
+2. 仓库 → **Actions** → **Sync Content** → **Run workflow**。跑完五个全绿,网页上方会多一个 **TikTok** 切换(有 TikTok 帖子才会出现),卡片上有 `TikTok` 标签。
+
+| 想调的 | 怎么做 |
+|---|---|
+| 每个账号抓几条 | Variables 加 `TT_RESULTS_LIMIT`(**预设 20**,不跟 `RESULTS_LIMIT`)—— 直接影响 Apify 花费 |
+| 只重抓 TikTok(不动 IG / FB) | Run workflow 时把 **只抓 TikTok** 打勾 —— 不会再花 IG / FB 那一份钱 |
+| 停一个 TikTok 账号 | Supabase → competitors → 那一行 `active` 取消勾 |
+| 按播放数排 | 网页排序选 **按 播放数 (TikTok)** |
+
+**TikTok 跟 IG 的差别**
+
+- 卡片多三个数字:**▶ 播放数、🔖 收藏数、↗ 分享数**(IG / FB 拿不到,所以只有 TikTok 有)
+- 🔥 Viral Score 和「爆款倍数」公式跟 IG 一样:(赞 + 评论×3) ÷ 粉丝,每个账号跟**自己**的中位数比,所以三个平台可以一起排
+- 粉丝数跟着视频一起抓回来,只跑一次 Apify,不像 IG 要先跑一次主页
+- 视频用 TikTok 官方播放器;口播稿用 yt-dlp 下载视频再转录。TikTok 偶尔会挡下载,那条就没有口播稿,AI 拆解照样用文案做
+- 图文轮播(Photo Mode)会抓进来,但没有口播稿
+- TikTok 那一步出错不会挡住 IG / FB
+
+**💰 TikTok 花多少钱**
+
+TikTok 的 Apify 抓取器是**按条收费**:免费方案每条约 $0.0037。
+
+| 追踪几个账号 | 每周一次(每个 20 条) | 一个月 |
+|---|---|---|
+| 3 个 | 约 $0.22 | 约 $0.9 |
+| 5 个 | 约 $0.37 | 约 $1.5 |
+| 10 个 | 约 $0.74 | 约 $3 |
+
+Apify 免费方案每月 $5,IG + FB + TikTok 是**一起算**的。
+
+**🔒 已经帮你锁了上限**:TikTok 每跑一次最多花 **$0.75**,到了 Apify 会自动停,不会多扣。一个月四次最多 $3,加上 IG / FB 还在免费的 $5 里面。账号太多超过上限时,系统会自动改成每个账号少抓几条(日志里会写),不会报错。
+
+真的想抓更多:Variables 加 `TT_MAX_USD`(例:`1.5`)—— 但这样就可能超出免费额度。建议 TikTok 先放 3–5 个。

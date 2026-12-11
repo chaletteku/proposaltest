@@ -21,6 +21,9 @@ create table if not exists posts (
   likes           integer default 0,
   comments        integer default 0,
   followers       integer default 0,
+  views           bigint,                          -- 播放数(TikTok 才有)
+  shares          integer,                         -- 分享数(TikTok 才有)
+  saves           integer,                         -- 收藏数(TikTok 才有)
   engagement_rate numeric generated always as
       ((likes + comments)::numeric / nullif(followers, 0)) stored,
   viral_score     numeric generated always as
@@ -68,6 +71,11 @@ create unique index if not exists competitors_username_uniq
 
 -- 老版本升级:补上「我的稿」这一列(新装的已经有了,重跑没副作用)
 alter table posts add column if not exists my_script text;
+
+-- 老版本升级:补上 TikTok 用的 播放 / 分享 / 收藏 三列(重跑没副作用)
+alter table posts add column if not exists views  bigint;
+alter table posts add column if not exists shares integer;
+alter table posts add column if not exists saves  integer;
 
 -- status 白名单:公开 key 能改这一列,不锁死的话任何人可以往里塞任意长文本
 update posts set status = '未处理'
@@ -128,4 +136,16 @@ on conflict do nothing;
 -- insert into competitors (username, tracker, active) values
 --   ('换成FB专页1', 'FB', true),
 --   ('换成FB专页2', 'FB', true)
+-- on conflict do nothing;
+
+-- ============================================================
+-- (可选)TikTok 竞对 —— 同一个网页里会多一个「TikTok」分页
+--   tracker 填 'TT';username 填账号名,或直接贴主页链接都可以
+--   ✅ khaby.lame    ✅ https://www.tiktok.com/@khaby.lame
+--   ❌ 不要贴视频链接、不要贴 vm.tiktok.com 短链接
+--   想加就把下面 -- 去掉再 Run
+-- ============================================================
+-- insert into competitors (username, tracker, active) values
+--   ('换成TikTok账号1', 'TT', true),
+--   ('换成TikTok账号2', 'TT', true)
 -- on conflict do nothing;
