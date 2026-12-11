@@ -504,7 +504,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 </header>
 <main>
   <div class="grid" id="grid"></div>
-  <div class="empty" id="empty" style="display:none"><svg class="ic"><use href="#i-search"/></svg>没有符合条件的帖子</div>
+  <div class="empty" id="empty" style="display:none"><svg class="ic"><use href="#i-search"/></svg><span id="emptyMsg">没有符合条件的帖子</span></div>
   <div class="more" id="moreWrap" style="display:none"><button id="moreBtn">载入更多</button></div>
 </main>
 <footer>数据来源 Supabase · __SYNC_DAY__自动更新 · 状态更改即时同步全团队 · 视频由 Instagram / Facebook / TikTok 官方 embed 播放 · 小红书显示封面,点开看原帖</footer>
@@ -532,6 +532,8 @@ const I = n => '<svg class="ic"><use href="#i-' + n + '"/></svg>';
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const byRec = {}; DATA.forEach(d => byRec[d.id] = d);
 const TRENDS = __TRENDS__;
+const COMPS = __COMPS__;   // active accounts: [{plat, h}]
+let COMP_N = {};
 DATA.forEach(d => {
   d.days = d.date ? Math.max(0, Math.floor((Date.now() - new Date(d.date + 'T00:00:00')) / 864e5)) : null;
   d.horse = d.followers > 0 && d.followers < 50000 && ((d.x || 0) >= 2 || d.score >= 10);
@@ -552,13 +554,32 @@ function toast(msg, ok) {
 
 // filters
 function fillComps() {
+  // every active account from the competitors table is listed, on every tab,
+  // grouped by platform - also the ones that have no posts stored (yet)
   const keep = $('fComp').value;
-  const label = {};
-  DATA.filter(d => !curPlat || d.plat === curPlat).forEach(d => { if (!label[d.competitor] || d.name) label[d.competitor] = who(d); });
-  const comps = Object.keys(label).sort((a, b) => label[a].localeCompare(label[b]));
+  const m = {};
+  DATA.forEach(d => {
+    const k = d.plat + '|' + d.competitor;
+    if (!m[k]) m[k] = { plat: d.plat, label: who(d), n: 0 };
+    if (d.name) m[k].label = who(d);
+    m[k].n++;
+  });
+  const have = new Set(Object.keys(m).map(k => k.toLowerCase()));
+  COMPS.forEach(c => {
+    const k = c.plat + '|' + c.h;
+    if (!have.has(k.toLowerCase())) { m[k] = { plat: c.plat, label: '@' + c.h, n: 0 }; have.add(k.toLowerCase()); }
+  });
   $('fComp').innerHTML = '<option value="">全部 Competitor</option>';
-  comps.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = label[c]; $('fComp').appendChild(o); });
-  $('fComp').value = comps.includes(keep) ? keep : '';
+  ['IG', 'FB', 'TT', 'XHS'].forEach(pl => {
+    const keys = Object.keys(m).filter(k => m[k].plat === pl).sort((a, b) => m[a].label.localeCompare(m[b].label));
+    if (!keys.length) return;
+    const g = document.createElement('optgroup'); g.label = PLAT_NAME[pl] || pl;
+    keys.forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = m[k].label + ' (' + m[k].n + ')'; g.appendChild(o); });
+    $('fComp').appendChild(g);
+  });
+  COMP_N = {}; Object.keys(m).forEach(k => COMP_N[k] = m[k].n);
+  // switching to another platform tab drops a pick that belongs elsewhere
+  $('fComp').value = (keep in m) && (!curPlat || m[keep].plat === curPlat) ? keep : '';
 }
 function renderPlat() {
   const n = { '': DATA.length, IG: 0, FB: 0, TT: 0, XHS: 0 };
@@ -587,7 +608,7 @@ function matchQ(d) {
 
 function basePool() {
   const t = $('fTracker').value, c = $('fComp').value;
-  return DATA.filter(d => (!curPlat || d.plat === curPlat) && (!t || d.tracker === t) && (!c || d.competitor === c) && (!videoOnly || d.video)
+  return DATA.filter(d => (!curPlat || d.plat === curPlat) && (!t || d.tracker === t) && (!c || d.plat + '|' + d.competitor === c) && (!videoOnly || d.video)
     && matchQ(d) && PRESETS.every(p => !presetOn[p.k] || p.f(d)));
 }
 
@@ -784,6 +805,7 @@ function render() {
   const grid = $('grid'); grid.innerHTML = '';
   arr.slice(0, shown).forEach((d, i) => grid.appendChild(card(d, i)));
   $('empty').style.display = arr.length ? 'none' : '';
+  $('emptyMsg').textContent = ($('fComp').value && !COMP_N[$('fComp').value]) ? '这个账号在追踪名单里,但目前还没有帖子入库' : '没有符合条件的帖子';
   $('moreWrap').style.display = arr.length > shown ? '' : 'none';
 }
 
@@ -821,7 +843,17 @@ async function refreshStatuses() {
   } catch (e) {}
 }
 
-['fTracker','fComp','fSort'].forEach(id => $(id).onchange = () => { shown = PAGE; render(); });
+['fTracker','fSort'].forEach(id => $(id).onchange = () => { shown = PAGE; render(); });
+$('fComp').onchange = () => {
+  // picking an account from another platform jumps to that platform's tab
+  const c = $('fComp').value, pl = c.split('|')[0];
+  if (c && curPlat && curPlat !== pl) {
+    curPlat = COMP_N[c] ? pl : '';
+    try { localStorage.setItem('vr-plat', curPlat); } catch (e) {}
+    renderPlat();
+  }
+  shown = PAGE; render();
+};
 $('fSearch').oninput = () => { shown = PAGE; render(); };
 $('fVideo').onclick = () => { videoOnly = !videoOnly; $('fVideo').classList.toggle('on', videoOnly); shown = PAGE; render(); };
 $('moreBtn').onclick = () => { shown += PAGE; render(); };
@@ -1462,6 +1494,9 @@ def main():
         .replace("__SUPA_ANON__", SUPABASE_ANON_KEY)
         .replace("__STATUSES__", json.dumps(STATUSES, ensure_ascii=False))
         .replace("__TRENDS__", json.dumps(trends, ensure_ascii=False))
+        .replace("__COMPS__", json.dumps(
+            [{"plat": pl, "h": h} for pl, h in sorted(active or [])],
+            ensure_ascii=False).replace("</", "<\\/"))
     )
 
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
