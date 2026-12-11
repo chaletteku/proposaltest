@@ -83,14 +83,17 @@ MAX_ROWS       = _envi("MAX_ROWS", 2500)      # dashboard payload cap
 # so four weekly runs (4 x 0.75 = $3) plus IG/FB stay inside the free $5/month.
 TT_MAX_USD     = _envf("TT_MAX_USD", 0.75)
 TT_USD_PER_VIDEO = 0.0037                     # free-plan price per result
-# Xiaohongshu (小红书): vulnv~xiaohongshu-scraper bills per note, plus a one-off
-# fee per creator profile (the follower count). Follower counts are reused for
-# XHS_FOLLOWER_DAYS, so the profile fee is paid about once a month per account.
-XHS_ACTOR        = os.environ.get("XHS_ACTOR") or "vulnv~xiaohongshu-scraper"
+# Xiaohongshu (小红书): memo23~xiaohongshu-all-in-one-scraper. One run returns
+# each creator's profile (follower count) AND their newest notes. It bills per
+# note, per creator profile and per run start; Apify free-plan accounts get at
+# most XHS_NOTES_PER_RUN notes per run, so the accounts are split over runs.
+XHS_ACTOR        = os.environ.get("XHS_ACTOR") or "memo23~xiaohongshu-all-in-one-scraper"
 XHS_MAX_USD      = _envf("XHS_MAX_USD", 0.75)
-XHS_USD_PER_NOTE = 0.004
-XHS_USD_PER_PROFILE = 0.03
-XHS_FOLLOWER_DAYS = _envi("XHS_FOLLOWER_DAYS", 28)
+XHS_USD_PER_NOTE = 0.003
+XHS_USD_PER_PROFILE = 0.02
+XHS_USD_PER_RUN  = 0.005
+XHS_NOTES_PER_RUN = _envi("XHS_NOTES_PER_RUN", 20)   # free-plan cap of the actor
+XHS_MIN_PER      = 5                                  # the actor's own minimum
 XHS_COVER_BUCKET = "covers"                   # public Supabase Storage bucket
 
 
@@ -537,9 +540,11 @@ def xhs_row_uid(p):
     """Which tracked account an actor row belongs to."""
     a = p.get("author") if isinstance(p.get("author"), dict) else {}
     u = p.get("user") if isinstance(p.get("user"), dict) else {}
-    for v in (p.get("author_user_id"), p.get("user_id"), p.get("userid"),
+    for v in (p.get("creatorId"), p.get("authorId"), p.get("userId"),
+              p.get("author_user_id"), p.get("user_id"), p.get("userid"),
               a.get("user_id"), a.get("userid"), a.get("id"),
               u.get("user_id"), u.get("userid"), u.get("id"),
+              p.get("authorUrl"), p.get("profileUrl"), p.get("url"),
               p.get("profile_url"), p.get("input")):
         uid = xhs_id(str(v or ""))
         if uid:
@@ -556,7 +561,7 @@ def xhs_date(v):
 
 
 def xhs_by_comp(posts, followers_map, names_map, today):
-    """小红书: vulnv~xiaohongshu-scraper `user_notes` rows -> rows.
+    """小红书: memo23~xiaohongshu-all-in-one-scraper note rows -> rows.
     `likes` = 点赞; 收藏 / 分享 go to saves / shares. Xiaohongshu shows no
     play count, so `views` stays empty unless the scraper happens to return one.
     The first caption line is the note title -- the dashboard shows it as the hook."""
@@ -564,9 +569,9 @@ def xhs_by_comp(posts, followers_map, names_map, today):
     cutoff = (datetime.now(timezone.utc) - timedelta(days=DAYS_BACK)).date().isoformat()
     by_comp, nofol, broken, old = {}, 0, 0, 0
     for p in posts:
-        if (p.get("record_type") or "note") != "note":
+        if (p.get("type") or p.get("record_type") or "note") != "note":
             continue
-        nid = str(_pick(p, "note_id", "id", "noteId") or "").strip()
+        nid = str(_pick(p, "noteId", "note_id", "id") or "").strip()
         if p.get("error") or not nid:
             if p.get("error"):
                 print(f"  WARNING: {str(p.get('input') or '')[:50]} "
@@ -574,31 +579,32 @@ def xhs_by_comp(posts, followers_map, names_map, today):
             broken += 1
             continue
         u = xhs_row_uid(p)
-        fol = followers_map.get(u, 0)
+        fol = followers_map.get(u, 0) or _int(p.get("creatorFollowers"))
         if not u or not fol:
             nofol += 1
             continue
-        nick = str(_pick(p, "author_nickname", "nickname") or "").strip()
+        nick = str(_pick(p, "authorName", "author_nickname", "nickname") or "").strip()
         if nick:
             names_map.setdefault(u, nick)
-        day = xhs_date(_pick(p, "create_time", "time", "publish_time", "timestamp"))
+        day = xhs_date(_pick(p, "publishedAt", "create_time", "time", "publish_time", "timestamp"))
         if day and day < cutoff:          # pinned notes are often old
             old += 1
             continue
         title = str(_pick(p, "title", "display_title") or "").strip()
-        desc = str(_pick(p, "desc", "description", "content") or "").strip()
+        desc = str(_pick(p, "text", "desc", "description", "content") or "").strip()
+        desc = desc.replace("[话题]#", "")            # "#tag[话题]#" -> "#tag"
         text = title + "\n" + desc if title and desc and not desc.startswith(title) \
             else (desc or title)
         tags = p.get("hashtags") or re.findall(r"#([\w\u4e00-\u9fff]+)", desc)
         tags = [t.get("name") if isinstance(t, dict) else t for t in tags]
-        imgs = p.get("image_urls") or []
-        kind = str(_pick(p, "note_type", "type") or "").lower()
-        video_url = _pick(p, "video_url", "video")
+        imgs = p.get("images") or p.get("image_urls") or []
+        kind = str(_pick(p, "kind", "note_type", "noteType") or "").lower()
+        video_url = _pick(p, "videoUrl", "video_url", "video")
         if not isinstance(video_url, str):
             video_url = None
         is_video = kind == "video" or bool(video_url)
-        url = _pick(p, "note_url", "url") or f"https://www.xiaohongshu.com/explore/{nid}"
-        cover = _pick(p, "cover_url", "cover") or (imgs[0] if imgs else None)
+        url = _pick(p, "url", "note_url") or f"https://www.xiaohongshu.com/explore/{nid}"
+        cover = _pick(p, "coverUrl", "cover_url", "cover") or (imgs[0] if imgs else None)
         if isinstance(cover, dict):
             cover = _pick(cover, "url", "url_default", "url_pre")
         views = _int(p.get("view_count"))
@@ -608,13 +614,14 @@ def xhs_by_comp(posts, followers_map, names_map, today):
             "competitor": u,
             "author_name": names_map.get(u) or None,
             "caption": text[:5000],
-            "post_type": "Video" if is_video else ("Carousel" if len(imgs) > 1 else "Image"),
-            "likes": _int(_pick(p, "liked_count", "likes")),
-            "comments": _int(_pick(p, "comments_count", "comment_count")),
+            "post_type": "Video" if is_video else (
+                "Carousel" if max(len(imgs), _int(p.get("imageCount"))) > 1 else "Image"),
+            "likes": _int(_pick(p, "likes", "liked_count")),
+            "comments": _int(_pick(p, "comments", "commentsCount", "comments_count")),
             "followers": fol,
             "views": views or None,
-            "shares": _int(_pick(p, "shared_count", "share_count")),
-            "saves": _int(_pick(p, "collected_count", "collect_count")),
+            "shares": _int(_pick(p, "shares", "shared_count", "share_count")),
+            "saves": _int(_pick(p, "saves", "collects", "collected_count")),
             "post_date": day,
             "post_url": url,
             "thumbnail_url": cover or None,
@@ -630,28 +637,17 @@ def xhs_by_comp(posts, followers_map, names_map, today):
     return by_comp, nofol, broken
 
 
-def xhs_known():
-    """What earlier runs already stored: follower counts worth reusing (saves
-    the per-profile fee) and covers already copied to Supabase Storage."""
-    from datetime import timedelta
+def xhs_known_covers():
+    """Covers earlier runs already copied to Supabase Storage (not fetched twice)."""
     try:
-        rows = sb("posts?select=post_id,competitor,followers,last_synced,thumbnail_url"
-                  "&tracker=eq.XHS&order=last_synced.desc.nullslast&limit=1000")
+        rows = sb("posts?select=post_id,thumbnail_url&tracker=eq.XHS"
+                  "&order=last_synced.desc.nullslast&limit=1000")
     except Exception as exc:
         print(f"  NOTE: could not read earlier 小红书 rows ({exc})")
-        return {}, {}
-    fresh = (datetime.now(timezone.utc)
-             - timedelta(days=XHS_FOLLOWER_DAYS)).date().isoformat()
-    followers, covers = {}, {}
-    for r in rows:
-        u = r.get("competitor") or ""
-        if (u not in followers and (r.get("followers") or 0) > 0
-                and (r.get("last_synced") or "") >= fresh):
-            followers[u] = int(r["followers"])
-        t = r.get("thumbnail_url") or ""
-        if f"/storage/v1/object/public/{XHS_COVER_BUCKET}/" in t:
-            covers[r["post_id"]] = t
-    return followers, covers
+        return {}
+    mark = f"/storage/v1/object/public/{XHS_COVER_BUCKET}/"
+    return {r["post_id"]: r["thumbnail_url"] for r in rows
+            if mark in (r.get("thumbnail_url") or "")}
 
 
 def _storage(path, method="POST", body=None, headers=None):
@@ -868,47 +864,64 @@ def main():
         rows = to_rows(*tt_by_comp(posts, today))
     elif TRACKER == "XHS":
         cap = max(XHS_MAX_USD, 0.5)           # 0.5 is the lowest cap Apify accepts
-        followers, have_covers = xhs_known()
-        names_map = {}
-        need = [u for u in names if u not in followers]
-        if need:
-            print(f"  {len(need)} 个账号要查粉丝数(约 ${len(need) * XHS_USD_PER_PROFILE:.2f},"
-                  f"之后 {XHS_FOLLOWER_DAYS} 天内沿用,不重复收费)")
-            profs = run_actor(token, XHS_ACTOR,
-                              {"operation": "user_profile",
-                               "userUrls": list(need)},
-                              "小红书 profiles", max_usd=cap)
-            for pr in profs:
-                u = xhs_row_uid(pr)
-                c = _int(_pick(pr, "fans_count", "fans", "followers", "follower_count"))
+        per = max(XHS_MIN_PER, min(RESULTS_LIMIT, XHS_NOTES_PER_RUN))
+        group = max(1, XHS_NOTES_PER_RUN // per)       # accounts per run
+
+        def cost(n_acc, n_per):
+            runs = -(-n_acc // max(1, XHS_NOTES_PER_RUN // n_per))
+            return (n_acc * (XHS_USD_PER_PROFILE + n_per * XHS_USD_PER_NOTE)
+                    + runs * XHS_USD_PER_RUN)
+
+        if cost(len(names), per) > cap and per > XHS_MIN_PER:
+            print(f"  NOTE: {len(names)} 个账号 x {per} 条 超过上限 ${cap:.2f},"
+                  f"这次每个账号改抓 {XHS_MIN_PER} 条。")
+            per = XHS_MIN_PER
+            group = max(1, XHS_NOTES_PER_RUN // per)
+        while len(names) > 1 and cost(len(names), per) > cap:
+            print(f"  NOTE: 超过上限 ${cap:.2f},这次跳过 {names[-1]}。想全抓:"
+                  f"在 Variables 把 XHS_MAX_USD 调高(会多花 Apify 额度)。")
+            names = names[:-1]
+        print(f"  预计花费 <= ${cost(len(names), per):.2f}(上限 ${cap:.2f})· "
+              f"每个账号最新 {per} 条 · 分 {-(-len(names) // group)} 次抓")
+
+        have_covers = xhs_known_covers()
+        followers, names_map, notes, spent = {}, {}, [], 0.0
+        for i in range(0, len(names), group):
+            chunk = names[i:i + group]
+            try:
+                items = run_actor(token, XHS_ACTOR,
+                                  {"creators": chunk, "includeCreatorNotes": True,
+                                   "maxNotesPerCreator": per,
+                                   "maxItems": per * len(chunk),
+                                   # filtered before billing: old notes cost nothing
+                                   "publishedAfter": f"{DAYS_BACK}d"},
+                                  f"小红书 {i // group + 1}", max_usd=max(cap - spent, 0.5))
+            except Exception as exc:
+                print(f"  WARNING: {', '.join(chunk)} 这一批失败: {str(exc)[:160]}")
+                continue
+            spent += cost(len(chunk), per)
+            for it in items:
+                kind = it.get("type") or ""
+                if kind == "note":
+                    notes.append(it)
+                    continue
+                u = xhs_row_uid(it)
+                c = _int(_pick(it, "followers", "fans", "followerCount", "followersCount"))
                 if u and c:
                     followers[u] = c
-                nick = str(_pick(pr, "nickname", "author_nickname") or "").strip()
+                nick = str(_pick(it, "name", "nickname", "userName") or "").strip()
                 if u and nick:
                     names_map[u] = nick
-            if profs and not any(u in followers for u in need):
-                print(f"  WARNING: 查不到粉丝数。回传的栏位: {sorted(profs[0].keys())[:25]}")
-        print(f"  followers for {sum(1 for u in names if u in followers)}/{len(names)}")
-        spent = len(need) * XHS_USD_PER_PROFILE
-        left = max(cap - spent, 0.5)
-        fit = int(left / XHS_USD_PER_NOTE / max(len(names), 1))
-        per = max(1, min(RESULTS_LIMIT, fit))
-        est = len(names) * RESULTS_LIMIT * XHS_USD_PER_NOTE
-        print(f"  预计花费 <= ${min(est, left) + spent:.2f}(上限 ${cap:.2f},到了就自动停)")
-        if per < RESULTS_LIMIT:
-            print(f"  NOTE: {len(names)} 个账号 x {RESULTS_LIMIT} 条 超过上限,"
-                  f"这次每个账号只抓 {per} 条。想抓更多:减少账号,"
-                  f"或在 Variables 把 XHS_MAX_USD 调高(会多花 Apify 额度)。")
-        posts = run_actor(token, XHS_ACTOR,
-                          {"operation": "user_notes",
-                           "userUrls": list(names),
-                           "maxItems": per},
-                          "小红书 notes", max_usd=left)
-        notes = [p for p in posts if (p.get("record_type") or "note") == "note"]
-        print(f"  scraped {len(notes)} notes (<= {per}/account, "
-              f"keeping the last {DAYS_BACK} days)")
-        if notes:
-            print(f"  fields: {sorted(notes[0].keys())[:40]}")
+                if kind and kind != "creator":
+                    print(f"  NOTE: unexpected row type '{kind}': {sorted(it.keys())[:20]}")
+            if i == 0 and items:
+                for kind in ("creator", "note"):
+                    one = next((x for x in items if x.get("type") == kind), None)
+                    if one:
+                        print(f"  {kind} fields: {sorted(one.keys())}")
+        print(f"  scraped {len(notes)} notes from {len(names)} accounts "
+              f"(<= {per}/account, last {DAYS_BACK} days) · "
+              f"followers for {sum(1 for u in names if u in followers)}/{len(names)}")
         rows = to_rows(*xhs_by_comp(notes, followers, names_map, today))
         for r in rows:                       # nickname learnt from a later row
             r["author_name"] = r.get("author_name") or names_map.get(r["competitor"])
