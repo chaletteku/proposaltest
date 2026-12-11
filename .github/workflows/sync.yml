@@ -10,6 +10,10 @@ on:
         description: "只抓 TikTok(不重抓 IG / FB,省 Apify 额度)"
         type: boolean
         default: false
+      tiktok_limit:
+        description: "这一次 TikTok 每个账号抓几条(留空 = 照平常,预设 20)"
+        type: string
+        default: ""
 
 jobs:
   sync:
@@ -48,6 +52,6 @@ jobs:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          RESULTS_LIMIT: ${{ vars.TT_RESULTS_LIMIT || '20' }}
+          RESULTS_LIMIT: ${{ inputs.tiktok_limit || vars.TT_RESULTS_LIMIT || '20' }}
           TT_MAX_USD: ${{ vars.TT_MAX_USD }}
         run: python sync_content.py

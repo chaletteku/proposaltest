@@ -586,6 +586,9 @@ def main():
                           {"profiles": names, "resultsPerPage": per,
                            "profileScrapeSections": ["videos"],
                            "profileSorting": "latest",
+                           # pinned videos are usually old (outside DAYS_BACK)
+                           # but would still be billed -- skip them
+                           "excludePinnedPosts": True,
                            "shouldDownloadVideos": False,
                            "shouldDownloadCovers": False,
                            "downloadSubtitlesOptions": "NEVER_DOWNLOAD_SUBTITLES"},

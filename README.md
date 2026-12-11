@@ -258,6 +258,7 @@ Supabase 左下角 **Settings → API Keys**,复制三样(先放记事本):
 |---|---|
 | 每个账号抓几条 | Variables 加 `TT_RESULTS_LIMIT`(**预设 20**,不跟 `RESULTS_LIMIT`)—— 直接影响 Apify 花费 |
 | 只重抓 TikTok(不动 IG / FB) | Run workflow 时把 **只抓 TikTok** 打勾 —— 不会再花 IG / FB 那一份钱 |
+| 只想试抓几条 | Run workflow 时在 **这一次 TikTok 每个账号抓几条** 填数字(例:`2`),只影响这一次 |
 | 停一个 TikTok 账号 | Supabase → competitors → 那一行 `active` 取消勾 |
 | 按播放数排 | 网页排序选 **按 播放数 (TikTok)** |
 
@@ -267,6 +268,7 @@ Supabase 左下角 **Settings → API Keys**,复制三样(先放记事本):
 - 🔥 Viral Score 和「爆款倍数」公式跟 IG 一样:(赞 + 评论×3) ÷ 粉丝,每个账号跟**自己**的中位数比,所以三个平台可以一起排
 - 粉丝数跟着视频一起抓回来,只跑一次 Apify,不像 IG 要先跑一次主页
 - 视频用 TikTok 官方播放器;口播稿用 yt-dlp 下载视频再转录。TikTok 偶尔会挡下载,那条就没有口播稿,AI 拆解照样用文案做
+- 置顶视频不抓(通常是很旧的,抓了也会被 60 天规则丢掉,白花钱)
 - 图文轮播(Photo Mode)会抓进来,但没有口播稿
 - TikTok 那一步出错不会挡住 IG / FB
 
