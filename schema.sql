@@ -23,7 +23,8 @@ create table if not exists posts (
   followers       integer default 0,
   views           bigint,                          -- 播放数(TikTok 才有)
   shares          integer,                         -- 分享数(TikTok 才有)
-  saves           integer,                         -- 收藏数(TikTok 才有)
+  saves           integer,                         -- 收藏数(TikTok / 小红书)
+  author_name     text,                            -- 账号昵称(小红书才用:competitor 存的是用户 ID)
   engagement_rate numeric generated always as
       ((likes + comments)::numeric / nullif(followers, 0)) stored,
   viral_score     numeric generated always as
@@ -76,6 +77,9 @@ alter table posts add column if not exists my_script text;
 alter table posts add column if not exists views  bigint;
 alter table posts add column if not exists shares integer;
 alter table posts add column if not exists saves  integer;
+
+-- 老版本升级:补上小红书用的 账号昵称 一列(重跑没副作用)
+alter table posts add column if not exists author_name text;
 
 -- status 白名单:公开 key 能改这一列,不锁死的话任何人可以往里塞任意长文本
 update posts set status = '未处理'
@@ -148,4 +152,17 @@ on conflict do nothing;
 -- insert into competitors (username, tracker, active) values
 --   ('换成TikTok账号1', 'TT', true),
 --   ('换成TikTok账号2', 'TT', true)
+-- on conflict do nothing;
+
+-- ============================================================
+-- (可选)小红书竞对 —— 同一个网页里会多一个「小红书」分页
+--   tracker 填 'XHS';username 贴博主【主页】链接,两种都可以:
+--   ✅ 网页版:https://www.xiaohongshu.com/user/profile/5ff0e6a1000000000101d85c
+--   ✅ App 里「主页右上角 ··· → 复制链接」的短链接:https://xhslink.com/m/xxxxxxx
+--   ❌ 不要贴笔记链接、不要只填昵称(昵称会重名,系统认不出是谁)
+--   想加就把下面 -- 去掉再 Run
+-- ============================================================
+-- insert into competitors (username, tracker, active) values
+--   ('换成小红书主页链接1', 'XHS', true),
+--   ('换成小红书主页链接2', 'XHS', true)
 -- on conflict do nothing;

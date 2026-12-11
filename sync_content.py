@@ -25,13 +25,14 @@ CDN links let previously skipped videos transcribe); status / transcript /
 ai_breakdown are never in the payload, so worked rows are never clobbered.
 engagement_rate and viral_score are generated columns — never written.
 
-Env (required): TRACKER ("IG", "FB", "TT" or "AI"), APIFY_TOKEN, SUPABASE_URL,
+Env (required): TRACKER ("IG", "FB", "TT", "XHS" or "AI"), APIFY_TOKEN, SUPABASE_URL,
                 SUPABASE_SERVICE_ROLE_KEY
 Env (tuning, all optional -- set as GitHub Actions *Variables*):
      MIN_ER (0.02)  MIN_COMMENTS (15)  MIN_ENGAGE (20)  OUTLIER_X (1.5)
      TOP_N_PER_COMP (3)  MAX_PER_COMP (15)  DAYS_BACK (60)
      RESULTS_LIMIT (50)  MAX_ROWS (2500)
      TT_MAX_USD (0.75) -- hard spending cap for one TikTok run
+     XHS_MAX_USD (0.75) -- hard spending cap for one Xiaohongshu run
 """
 
 import json
@@ -82,6 +83,15 @@ MAX_ROWS       = _envi("MAX_ROWS", 2500)      # dashboard payload cap
 # so four weekly runs (4 x 0.75 = $3) plus IG/FB stay inside the free $5/month.
 TT_MAX_USD     = _envf("TT_MAX_USD", 0.75)
 TT_USD_PER_VIDEO = 0.0037                     # free-plan price per result
+# Xiaohongshu (小红书): vulnv~xiaohongshu-scraper bills per note, plus a one-off
+# fee per creator profile (the follower count). Follower counts are reused for
+# XHS_FOLLOWER_DAYS, so the profile fee is paid about once a month per account.
+XHS_ACTOR        = os.environ.get("XHS_ACTOR") or "vulnv~xiaohongshu-scraper"
+XHS_MAX_USD      = _envf("XHS_MAX_USD", 0.75)
+XHS_USD_PER_NOTE = 0.004
+XHS_USD_PER_PROFILE = 0.03
+XHS_FOLLOWER_DAYS = _envi("XHS_FOLLOWER_DAYS", 28)
+XHS_COVER_BUCKET = "covers"                   # public Supabase Storage bucket
 
 
 # ---------------------------------------------------------------------------
@@ -161,11 +171,65 @@ def tt_handle(n):
     return n.lstrip("@").strip().lower()
 
 
+XHS_ID_RE = re.compile(r"^[0-9a-f]{24}$")
+
+
+def xhs_id(n):
+    """小红书 profile link / bare user id -> the 24-char user id ('' if neither).
+    Note links (/explore/..., /discovery/item/...) carry no user id -> ''."""
+    n = (n or "").strip()
+    if XHS_ID_RE.match(n.lower()):
+        return n.lower()
+    m = re.search(r"xiaohongshu\.com/user/profile/([0-9a-fA-F]{24})", n)
+    return m.group(1).lower() if m else ""
+
+
+def xhs_profile_url(uid):
+    return f"https://www.xiaohongshu.com/user/profile/{uid}"
+
+
+def xhs_resolve(link):
+    """App share link (xhslink.com/...) -> user id, by following the redirect."""
+    m = re.search(r"https?://xhslink\.com/\S+", link or "")
+    if not m:
+        return ""
+    req = urllib.request.Request(m.group(0).rstrip("，,。"), headers={
+        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+                      "AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            final, body = resp.geturl(), resp.read(200000).decode("utf-8", "replace")
+    except Exception as exc:
+        print(f"  WARNING: could not open share link {link[:50]}: {exc}")
+        return ""
+    return xhs_id(final) or xhs_id(body)
+
+
 def fetch_competitors():
-    rows = sb(f"competitors?select=username&tracker=eq.{TRACKER}&active=is.true")
+    rows = sb(f"competitors?select=id,username&tracker=eq.{TRACKER}&active=is.true")
     names = []
     for r in rows:
         n = (r.get("username") or "").strip()
+        if TRACKER == "XHS":
+            uid = xhs_id(n)
+            if not uid and "xhslink.com" in n:
+                uid = xhs_resolve(n)
+                if uid:
+                    # store the real profile link, so the dashboard (which cannot
+                    # follow redirects) recognises this account as active
+                    try:
+                        sb(f"competitors?id=eq.{r['id']}", method="PATCH",
+                           data={"username": xhs_profile_url(uid)},
+                           prefer="return=minimal")
+                        print(f"  share link -> {xhs_profile_url(uid)} (saved)")
+                    except Exception as exc:
+                        print(f"  WARNING: could not save resolved link: {exc}")
+            if not uid:
+                print(f"  WARNING: skipping (need a 小红书 profile link): {n[:60]}")
+                continue
+            if uid not in names:
+                names.append(uid)
+            continue
         if TRACKER == "TT":
             h = tt_handle(n)
             if not h:
@@ -448,7 +512,199 @@ def tt_by_comp(posts, today):
     return by_comp, nofol, broken
 
 
-EXTRA_COLS = ("views", "shares", "saves")
+def _pick(d, *keys):
+    """First non-empty value among several possible field names."""
+    for k in keys:
+        v = d.get(k)
+        if v not in (None, "", [], {}):
+            return v
+    return None
+
+
+def xhs_row_uid(p):
+    """Which tracked account an actor row belongs to."""
+    a = p.get("author") if isinstance(p.get("author"), dict) else {}
+    u = p.get("user") if isinstance(p.get("user"), dict) else {}
+    for v in (p.get("author_user_id"), p.get("user_id"), p.get("userid"),
+              a.get("user_id"), a.get("userid"), a.get("id"),
+              u.get("user_id"), u.get("userid"), u.get("id"),
+              p.get("profile_url"), p.get("input")):
+        uid = xhs_id(str(v or ""))
+        if uid:
+            return uid
+    return ""
+
+
+def xhs_date(v):
+    if isinstance(v, str) and v.strip().isdigit():
+        v = int(v)
+    if isinstance(v, (int, float)) and v > 1e11:      # milliseconds
+        v = v / 1000
+    return parse_date(v)
+
+
+def xhs_by_comp(posts, followers_map, names_map, today):
+    """小红书: vulnv~xiaohongshu-scraper `user_notes` rows -> rows.
+    `likes` = 点赞; 收藏 / 分享 go to saves / shares. Xiaohongshu shows no
+    play count, so `views` stays empty unless the scraper happens to return one.
+    The first caption line is the note title -- the dashboard shows it as the hook."""
+    from datetime import timedelta
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=DAYS_BACK)).date().isoformat()
+    by_comp, nofol, broken, old = {}, 0, 0, 0
+    for p in posts:
+        if (p.get("record_type") or "note") != "note":
+            continue
+        nid = str(_pick(p, "note_id", "id", "noteId") or "").strip()
+        if p.get("error") or not nid:
+            if p.get("error"):
+                print(f"  WARNING: {str(p.get('input') or '')[:50]} "
+                      f"-> {str(p.get('error'))[:80]}")
+            broken += 1
+            continue
+        u = xhs_row_uid(p)
+        fol = followers_map.get(u, 0)
+        if not u or not fol:
+            nofol += 1
+            continue
+        nick = str(_pick(p, "author_nickname", "nickname") or "").strip()
+        if nick:
+            names_map.setdefault(u, nick)
+        day = xhs_date(_pick(p, "create_time", "time", "publish_time", "timestamp"))
+        if day and day < cutoff:          # pinned notes are often old
+            old += 1
+            continue
+        title = str(_pick(p, "title", "display_title") or "").strip()
+        desc = str(_pick(p, "desc", "description", "content") or "").strip()
+        text = title + "\n" + desc if title and desc and not desc.startswith(title) \
+            else (desc or title)
+        tags = p.get("hashtags") or re.findall(r"#([\w\u4e00-\u9fff]+)", desc)
+        tags = [t.get("name") if isinstance(t, dict) else t for t in tags]
+        imgs = p.get("image_urls") or []
+        kind = str(_pick(p, "note_type", "type") or "").lower()
+        video_url = _pick(p, "video_url", "video")
+        if not isinstance(video_url, str):
+            video_url = None
+        is_video = kind == "video" or bool(video_url)
+        url = _pick(p, "note_url", "url") or f"https://www.xiaohongshu.com/explore/{nid}"
+        cover = _pick(p, "cover_url", "cover") or (imgs[0] if imgs else None)
+        if isinstance(cover, dict):
+            cover = _pick(cover, "url", "url_default", "url_pre")
+        views = _int(p.get("view_count"))
+        by_comp.setdefault(u, []).append(_rec({
+            "post_id": "xhs_" + nid,
+            "tracker": TRACKER,
+            "competitor": u,
+            "author_name": names_map.get(u) or None,
+            "caption": text[:5000],
+            "post_type": "Video" if is_video else ("Carousel" if len(imgs) > 1 else "Image"),
+            "likes": _int(_pick(p, "liked_count", "likes")),
+            "comments": _int(_pick(p, "comments_count", "comment_count")),
+            "followers": fol,
+            "views": views or None,
+            "shares": _int(_pick(p, "shared_count", "share_count")),
+            "saves": _int(_pick(p, "collected_count", "collect_count")),
+            "post_date": day,
+            "post_url": url,
+            "thumbnail_url": cover or None,
+            # a signed mp4 that expires within hours; transcription runs right
+            # after this sync. No mp4? the note link goes through yt-dlp instead.
+            "video_url": (video_url or url) if is_video else None,
+            "hashtags": ", ".join(dict.fromkeys(str(t) for t in tags if t)),
+            "is_video": is_video,
+            "last_synced": today,
+        }))
+    if old:
+        print(f"  {old} notes older than {DAYS_BACK} days skipped")
+    return by_comp, nofol, broken
+
+
+def xhs_known():
+    """What earlier runs already stored: follower counts worth reusing (saves
+    the per-profile fee) and covers already copied to Supabase Storage."""
+    from datetime import timedelta
+    try:
+        rows = sb("posts?select=post_id,competitor,followers,last_synced,thumbnail_url"
+                  "&tracker=eq.XHS&order=last_synced.desc.nullslast&limit=1000")
+    except Exception as exc:
+        print(f"  NOTE: could not read earlier 小红书 rows ({exc})")
+        return {}, {}
+    fresh = (datetime.now(timezone.utc)
+             - timedelta(days=XHS_FOLLOWER_DAYS)).date().isoformat()
+    followers, covers = {}, {}
+    for r in rows:
+        u = r.get("competitor") or ""
+        if (u not in followers and (r.get("followers") or 0) > 0
+                and (r.get("last_synced") or "") >= fresh):
+            followers[u] = int(r["followers"])
+        t = r.get("thumbnail_url") or ""
+        if f"/storage/v1/object/public/{XHS_COVER_BUCKET}/" in t:
+            covers[r["post_id"]] = t
+    return followers, covers
+
+
+def _storage(path, method="POST", body=None, headers=None):
+    key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+    hdrs = {"apikey": key, "Authorization": f"Bearer {key}"}
+    hdrs.update(headers or {})
+    req = urllib.request.Request(f"{SUPABASE_URL}/storage/v1/{path}",
+                                 data=body, headers=hdrs, method=method)
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return resp.read()
+
+
+def xhs_host_covers(rows, have):
+    """小红书 cover links are signed and die within hours, and the site blocks
+    hot-linking. Copy each kept cover into a public Supabase Storage bucket and
+    point thumbnail_url there, so the dashboard keeps showing it. Any failure
+    leaves the original link in place -- the sync itself never fails on covers."""
+    try:
+        _storage("bucket", body=json.dumps(
+            {"id": XHS_COVER_BUCKET, "name": XHS_COVER_BUCKET, "public": True}).encode(),
+            headers={"Content-Type": "application/json"})
+        print(f"  [Covers] created public bucket '{XHS_COVER_BUCKET}'")
+    except urllib.error.HTTPError as exc:
+        msg = exc.read().decode("utf-8", "replace")
+        if exc.code not in (400, 409) or "exist" not in msg.lower():
+            print(f"  [Covers] cannot use Supabase Storage (HTTP {exc.code}: "
+                  f"{msg[:120]}) -- keeping the original cover links")
+            return
+    except Exception as exc:
+        print(f"  [Covers] cannot reach Supabase Storage ({exc}) -- keeping original links")
+        return
+    done = reused = failed = 0
+    for r in rows:
+        if r["post_id"] in have:
+            r["thumbnail_url"] = have[r["post_id"]]
+            reused += 1
+            continue
+        src = r.get("thumbnail_url")
+        if not src:
+            continue
+        try:
+            req = urllib.request.Request(src.replace("http://", "https://", 1), headers={
+                "User-Agent": "Mozilla/5.0", "Referer": "https://www.xiaohongshu.com/"})
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                ctype = (resp.headers.get("Content-Type") or "image/jpeg").split(";")[0]
+                data = resp.read(6_000_000)
+            if not ctype.startswith("image/") or len(data) < 500:
+                raise ValueError(f"not an image ({ctype}, {len(data)} bytes)")
+            ext = {"image/webp": "webp", "image/png": "png",
+                   "image/heic": "heic", "image/avif": "avif"}.get(ctype, "jpg")
+            name = f"{r['post_id']}.{ext}"
+            _storage(f"object/{XHS_COVER_BUCKET}/{name}", body=data,
+                     headers={"Content-Type": ctype, "x-upsert": "true",
+                              "Cache-Control": "max-age=31536000"})
+            r["thumbnail_url"] = (f"{SUPABASE_URL}/storage/v1/object/public/"
+                                  f"{XHS_COVER_BUCKET}/{name}")
+            done += 1
+        except Exception as exc:
+            failed += 1
+            if failed <= 3:
+                print(f"  [Covers] {r['post_id']}: {str(exc)[:100]}")
+    print(f"  [Covers] {done} saved, {reused} already saved, {failed} failed")
+
+
+EXTRA_COLS = ("views", "shares", "saves", "author_name")
 
 
 def upsert(rows):
@@ -464,11 +720,13 @@ def upsert(rows):
     except urllib.error.HTTPError as exc:
         if exc.code != 400 or not any(c in rows[0] for c in EXTRA_COLS):
             raise
-        print("  NOTE: posts 表还没有 views / shares / saves 这三列 —— 这次先不存播放数。")
+        print("  NOTE: posts 表还缺 views / shares / saves / author_name 其中几列 —— "
+              "这次先不存播放/收藏数和账号昵称。")
         print("        到 Supabase → SQL Editor 跑这一句,下次同步就会有:")
         print("        alter table posts add column if not exists views bigint, "
               "add column if not exists shares integer, "
-              "add column if not exists saves integer;")
+              "add column if not exists saves integer, "
+              "add column if not exists author_name text;")
         write([{k: v for k, v in r.items() if k not in EXTRA_COLS} for r in rows])
 
 
@@ -596,6 +854,54 @@ def main():
         print(f"  scraped {len(posts)} videos (<= {per}/account, "
               f"keeping the last {DAYS_BACK} days)")
         rows = to_rows(*tt_by_comp(posts, today))
+    elif TRACKER == "XHS":
+        cap = max(XHS_MAX_USD, 0.5)           # 0.5 is the lowest cap Apify accepts
+        followers, have_covers = xhs_known()
+        names_map = {}
+        need = [u for u in names if u not in followers]
+        if need:
+            print(f"  {len(need)} 个账号要查粉丝数(约 ${len(need) * XHS_USD_PER_PROFILE:.2f},"
+                  f"之后 {XHS_FOLLOWER_DAYS} 天内沿用,不重复收费)")
+            profs = run_actor(token, XHS_ACTOR,
+                              {"operation": "user_profile",
+                               "userUrls": [xhs_profile_url(u) for u in need]},
+                              "小红书 profiles", max_usd=cap)
+            for pr in profs:
+                u = xhs_row_uid(pr)
+                c = _int(_pick(pr, "fans_count", "fans", "followers", "follower_count"))
+                if u and c:
+                    followers[u] = c
+                nick = str(_pick(pr, "nickname", "author_nickname") or "").strip()
+                if u and nick:
+                    names_map[u] = nick
+            if profs and not any(u in followers for u in need):
+                print(f"  WARNING: 查不到粉丝数。回传的栏位: {sorted(profs[0].keys())[:25]}")
+        print(f"  followers for {sum(1 for u in names if u in followers)}/{len(names)}")
+        spent = len(need) * XHS_USD_PER_PROFILE
+        left = max(cap - spent, 0.5)
+        fit = int(left / XHS_USD_PER_NOTE / max(len(names), 1))
+        per = max(1, min(RESULTS_LIMIT, fit))
+        est = len(names) * RESULTS_LIMIT * XHS_USD_PER_NOTE
+        print(f"  预计花费 <= ${min(est, left) + spent:.2f}(上限 ${cap:.2f},到了就自动停)")
+        if per < RESULTS_LIMIT:
+            print(f"  NOTE: {len(names)} 个账号 x {RESULTS_LIMIT} 条 超过上限,"
+                  f"这次每个账号只抓 {per} 条。想抓更多:减少账号,"
+                  f"或在 Variables 把 XHS_MAX_USD 调高(会多花 Apify 额度)。")
+        posts = run_actor(token, XHS_ACTOR,
+                          {"operation": "user_notes",
+                           "userUrls": [xhs_profile_url(u) for u in names],
+                           "maxItems": per},
+                          "小红书 notes", max_usd=left)
+        notes = [p for p in posts if (p.get("record_type") or "note") == "note"]
+        print(f"  scraped {len(notes)} notes (<= {per}/account, "
+              f"keeping the last {DAYS_BACK} days)")
+        if notes:
+            print(f"  fields: {sorted(notes[0].keys())[:40]}")
+        rows = to_rows(*xhs_by_comp(notes, followers, names_map, today))
+        for r in rows:                       # nickname learnt from a later row
+            r["author_name"] = r.get("author_name") or names_map.get(r["competitor"])
+        if rows:
+            xhs_host_covers(rows, have_covers)
     elif TRACKER == "FB":
         urls = [{"url": fb_page_url(h)} for h in names]
         pages = run_actor(token, "apify~facebook-pages-scraper",

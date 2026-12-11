@@ -18,8 +18,13 @@ on conflict do nothing;
 --   ('https://www.tiktok.com/@新TikTok账号', 'TT', true)
 -- on conflict do nothing;
 
--- 第一次加 TikTok、而且数据库是以前建的?先跑这一句,才存得到播放数:
--- alter table posts add column if not exists views bigint, add column if not exists shares integer, add column if not exists saves integer;
+-- 小红书竞对:tracker 填 'XHS',贴博主主页链接(网页版 /user/profile/... 或 App 复制的 xhslink.com 短链接;不要贴笔记链接、不要只填昵称)
+-- insert into competitors (username, tracker, active) values
+--   ('https://www.xiaohongshu.com/user/profile/新小红书账号的ID', 'XHS', true)
+-- on conflict do nothing;
+
+-- 第一次加 TikTok / 小红书、而且数据库是以前建的?先跑这一句,才存得到播放数、收藏数和小红书昵称:
+-- alter table posts add column if not exists views bigint, add column if not exists shares integer, add column if not exists saves integer, add column if not exists author_name text;
 
 -- 想停掉某个竞对(保留数据,只是不再抓):
 -- update competitors set active = false where lower(username) = lower('要停的账号名');

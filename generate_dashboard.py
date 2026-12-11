@@ -8,6 +8,8 @@ docs/index.html for GitHub Pages.
 - Videos play inline via Instagram's official /embed/ iframe (never expires);
   Facebook posts via Facebook's official plugins/post|video.php embed;
   TikTok videos via TikTok's official player/v1 embed.
+  小红书 has no embed: its cards show the cover image (copied to Supabase
+  Storage by sync_content.py) and open the note in a new tab.
 - Status writes go straight to Supabase from the browser using the anon key
   (baked into the page). RLS + a column-level grant limit anon to updating
   the status column only, so the key is safe to publish — no login needed.
@@ -30,7 +32,7 @@ SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")  # public key, baked
 BRAND = os.environ.get("BRAND") or "爆款雷达"
 SYNC_DAY = os.environ.get("SYNC_DAY") or "每周"
 TRACKER_LABEL = {"IG": BRAND + " 竞对", "FB": BRAND + " FB 竞对",
-                 "TT": BRAND + " TikTok 竞对"}
+                 "TT": BRAND + " TikTok 竞对", "XHS": BRAND + " 小红书 竞对"}
 STATUSES = ["未处理", "拍摄中", "已处理", "跳过"]
 
 # comment-bait CTA patterns — require an explicit gated keyword:
@@ -88,6 +90,9 @@ def _handle(name):
         if not parts or not parts[0].startswith("@"):
             return ""
         n = parts[0]
+    if "xiaohongshu.com" in n:
+        m = re.search(r"/user/profile/([0-9a-fA-F]{24})", n)
+        return m.group(1).lower() if m else ""
     if "instagram.com" in n:
         parts = [p for p in urllib.parse.urlparse(n).path.split("/") if p]
         if not parts or parts[0] in ("p", "reel", "reels", "stories", "tv"):
@@ -122,7 +127,7 @@ def fetch_active_handles(key):
 
 def _plat(tracker):
     t = (tracker or "").upper()
-    return t if t in ("FB", "TT") else "IG"
+    return t if t in ("FB", "TT", "XHS") else "IG"
 
 
 def normalize(r):
@@ -137,12 +142,18 @@ def normalize(r):
     default_url = (f"https://www.facebook.com/{post_id[3:]}" if plat == "FB"
                    else f"https://www.tiktok.com/@{r.get('competitor') or ''}/video/{post_id[3:]}"
                    if plat == "TT"
+                   else f"https://www.xiaohongshu.com/explore/{post_id[4:]}"
+                   if plat == "XHS"
                    else f"https://www.instagram.com/p/{post_id}/")
     return {
         "id": post_id,
         "plat": plat,
         "tracker": TRACKER_LABEL.get(r.get("tracker"), r.get("tracker") or "AI Competitors"),
         "competitor": r.get("competitor") or "",
+        # 小红书 only: the account is stored by user id, shown by nickname;
+        # and there is no embed, so the card needs the cover image
+        "name": (r.get("author_name") or "") if plat == "XHS" else "",
+        "thumb": (r.get("thumbnail_url") or "") if plat == "XHS" else "",
         "caption": caption,
         "transcript": tr if tr not in ("(转录失败)", "(视频不可用)", "(无口播内容)") else "",
         "brk": "" if brk.strip() == "(拆解失败)" else brk[:600],
@@ -402,7 +413,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .plat button.on { background: var(--accent); color: #fff; }
   .plat button.on .cnt { color: rgba(255,255,255,.8); }
   .badge.pIG { color: #c13584; } .badge.pFB { color: #1877f2; } .badge.pTT { color: #00a8a2; }
+  .badge.pXHS { color: #ff2442; }
   .embed.tt { aspect-ratio: 9/16; max-height: 560px; background: #000; }
+  .embed.xhs { aspect-ratio: 3/4; }
+  .embed.xhs a.cov { position: absolute; inset: 0; display: block; }
+  .embed.xhs a.cov img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .embed.xhs a.cov .play { position: absolute; right: 10px; top: 10px; width: 30px; height: 30px; border-radius: 50%;
+    background: rgba(0,0,0,.45); color: #fff; display: grid; place-items: center; }
+  .embed.xhs a.cov .play .ic { width: 14px; height: 14px; }
+  .embed.xhs a.cov .open { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 12px 10px; font-size: 12px; font-weight: 600;
+    color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.55)); opacity: 0; transition: opacity .15s; }
+  .embed.xhs a.cov:hover .open, .embed.xhs a.cov:focus-visible .open { opacity: 1; }
   .num.views b { color: var(--text); }
   .embed.fb { aspect-ratio: auto; height: 420px; overflow: hidden; }
   .embed.fb iframe { background: #fff; }
@@ -464,6 +485,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <option value="comments">按 Comments</option>
       <option value="likes">按 Likes</option>
       <option value="views" id="oViews" hidden>按 播放数 (TikTok)</option>
+      <option value="saves" id="oSaves" hidden>按 收藏数</option>
       <option value="date">按 最新日期</option>
     </select>
     <button class="btn" id="fVideo"><svg class="ic"><use href="#i-video"/></svg>只看视频</button>
@@ -485,7 +507,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <div class="empty" id="empty" style="display:none"><svg class="ic"><use href="#i-search"/></svg>没有符合条件的帖子</div>
   <div class="more" id="moreWrap" style="display:none"><button id="moreBtn">载入更多</button></div>
 </main>
-<footer>数据来源 Supabase · __SYNC_DAY__自动更新 · 状态更改即时同步全团队 · 视频由 Instagram / Facebook / TikTok 官方 embed 播放</footer>
+<footer>数据来源 Supabase · __SYNC_DAY__自动更新 · 状态更改即时同步全团队 · 视频由 Instagram / Facebook / TikTok 官方 embed 播放 · 小红书显示封面,点开看原帖</footer>
 <div id="toast"></div>
 <script id="data" type="application/json">__DATA__</script>
 <script>
@@ -499,8 +521,9 @@ let shown = PAGE;
 let videoOnly = false;
 let curTab = '全部';
 let curPlat = (function () { try { return localStorage.getItem('vr-plat') || ''; } catch (e) { return ''; } })();
-const PLAT_NAME = { IG: 'Instagram', FB: 'Facebook', TT: 'TikTok' };
-const PLAT_LABEL = { IG: 'IG', FB: 'FB', TT: 'TikTok' };
+const PLAT_NAME = { IG: 'Instagram', FB: 'Facebook', TT: 'TikTok', XHS: '小红书' };
+const PLAT_LABEL = { IG: 'IG', FB: 'FB', TT: 'TikTok', XHS: '小红书' };
+const who = d => d.name || ('@' + d.competitor);   // 小红书 shows the nickname
 
 const $ = id => document.getElementById(id);
 const fmt = n => n >= 1e6 ? (n/1e6).toFixed(1)+'M' : n >= 1e3 ? (n/1e3).toFixed(1)+'K' : String(n);
@@ -530,19 +553,22 @@ function toast(msg, ok) {
 // filters
 function fillComps() {
   const keep = $('fComp').value;
-  const comps = [...new Set(DATA.filter(d => !curPlat || d.plat === curPlat).map(d => d.competitor))].sort();
+  const label = {};
+  DATA.filter(d => !curPlat || d.plat === curPlat).forEach(d => { if (!label[d.competitor] || d.name) label[d.competitor] = who(d); });
+  const comps = Object.keys(label).sort((a, b) => label[a].localeCompare(label[b]));
   $('fComp').innerHTML = '<option value="">全部 Competitor</option>';
-  comps.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = '@'+c; $('fComp').appendChild(o); });
+  comps.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = label[c]; $('fComp').appendChild(o); });
   $('fComp').value = comps.includes(keep) ? keep : '';
 }
 function renderPlat() {
-  const n = { '': DATA.length, IG: 0, FB: 0, TT: 0 };
+  const n = { '': DATA.length, IG: 0, FB: 0, TT: 0, XHS: 0 };
   DATA.forEach(d => n[d.plat] = (n[d.plat] || 0) + 1);
   if (curPlat && !n[curPlat]) curPlat = '';   // remembered a platform that has no posts (yet)
   $('oViews').hidden = !n.TT;
+  $('oSaves').hidden = !(n.TT || n.XHS);
   $('fPlat').innerHTML = '';
-  // TikTok only shows up once there are TikTok posts
-  [['', '全部'], ['IG', 'IG'], ['FB', 'FB'], ['TT', 'TikTok']].filter(([k]) => k !== 'TT' || n.TT).forEach(([k, label]) => {
+  // TikTok / 小红书 only show up once they have posts
+  [['', '全部'], ['IG', 'IG'], ['FB', 'FB'], ['TT', 'TikTok'], ['XHS', '小红书']].filter(([k]) => (k !== 'TT' && k !== 'XHS') || n[k]).forEach(([k, label]) => {
     const b = document.createElement('button'); b.type = 'button';
     b.className = curPlat === k ? 'on' : '';
     b.innerHTML = esc(label) + ' <span class="cnt">' + (n[k] || 0) + '</span>';
@@ -556,7 +582,7 @@ renderPlat(); fillComps();
 
 function matchQ(d) {
   const q = ($('fSearch').value || '').trim().toLowerCase();
-  return !q || (d.caption + ' ' + (d.tags || '') + ' ' + (d.transcript || '') + ' ' + (d.brk || '') + ' ' + d.competitor).toLowerCase().includes(q);
+  return !q || (d.caption + ' ' + (d.tags || '') + ' ' + (d.transcript || '') + ' ' + (d.brk || '') + ' ' + d.competitor + ' ' + (d.name || '')).toLowerCase().includes(q);
 }
 
 function basePool() {
@@ -568,7 +594,7 @@ function basePool() {
 function filtered() {
   const s = $('fSort').value;
   let arr = basePool().filter(d => curTab === '全部' || d.status === curTab);
-  const key = { score:'score', er:'er', comments:'comments', likes:'likes', views:'views', x:'x' }[s];
+  const key = { score:'score', er:'er', comments:'comments', likes:'likes', views:'views', saves:'saves', x:'x' }[s];
   if (s === 'date') arr.sort((a,b) => (b.date||'').localeCompare(a.date||''));
   else arr.sort((a,b) => (b[key]||0) - (a[key]||0));
   return arr;
@@ -603,9 +629,26 @@ const io = new IntersectionObserver(entries => {
   entries.forEach(e => {
     if (e.isIntersecting) {
       const el = e.target, pid = el.dataset.pid;
-      if (!el.querySelector('iframe')) {
+      const d = byRec[pid];
+      if (d && d.plat === 'XHS') {
+        // no official embed on 小红书: show the cover, open the note on click
+        if (!el.querySelector('a.cov')) {
+          const a = document.createElement('a');
+          a.className = 'cov'; a.href = d.url; a.target = '_blank'; a.rel = 'noopener';
+          a.title = '打开小红书原帖';
+          if (d.thumb) {
+            const img = document.createElement('img');
+            img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.alt = '';
+            img.onerror = () => img.remove();   // expired cover: fall back to the placeholder icon
+            img.src = d.thumb;
+            a.appendChild(img);
+          }
+          if (d.video) a.insertAdjacentHTML('beforeend', '<span class="play">' + I('play') + '</span>');
+          a.insertAdjacentHTML('beforeend', '<span class="open">点开看小红书原帖 ↗</span>');
+          el.appendChild(a);
+        }
+      } else if (!el.querySelector('iframe')) {
         const f = document.createElement('iframe');
-        const d = byRec[pid];
         f.src = d && d.plat === 'TT'
           ? 'https://www.tiktok.com/player/v1/' + encodeURIComponent(pid.replace(/^tt_/, '')) + '?music_info=0&description=0&rel=0'
           : d && d.plat === 'FB'
@@ -629,7 +672,7 @@ async function setStatus(d, val) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     d.status = val;
     cacheStatus(d.id, val);
-    toast('✓ @' + d.competitor + ' 已移到「' + val + '」', true);
+    toast('✓ ' + who(d) + ' 已移到「' + val + '」', true);
   } catch (e) {
     toast('更新失败: ' + e.message + (String(e.message).includes('401') || String(e.message).includes('403') ? ' — 密钥无效?' : ''), false);
   }
@@ -639,6 +682,7 @@ async function setStatus(d, val) {
 function profileUrl(d) {
   if (d.plat === 'FB') return /^\\d+$/.test(d.competitor) ? 'https://www.facebook.com/profile.php?id=' + d.competitor : 'https://www.facebook.com/' + d.competitor;
   if (d.plat === 'TT') return 'https://www.tiktok.com/@' + d.competitor;
+  if (d.plat === 'XHS') return 'https://www.xiaohongshu.com/user/profile/' + d.competitor;
   return 'https://www.instagram.com/' + d.competitor + '/';
 }
 
@@ -665,11 +709,11 @@ function card(d, idx) {
   const hook = lines[0] || '';
   const tr = (d.transcript && d.transcript !== '(转录失败)' && d.transcript !== '(无口播内容)') ? d.transcript : '';
   el.innerHTML = `
-    <div class="embed${d.plat === 'FB' ? ' fb' : d.plat === 'TT' ? ' tt' : ''}" data-pid="${esc(d.id)}"><div class="ph"><svg class="ic"><use href="#i-${typeIcon}"/></svg></div></div>
+    <div class="embed${d.plat === 'FB' ? ' fb' : d.plat === 'TT' ? ' tt' : d.plat === 'XHS' ? ' xhs' : ''}" data-pid="${esc(d.id)}"><div class="ph"><svg class="ic"><use href="#i-${typeIcon}"/></svg></div></div>
     <div class="meta">
       <div class="row1">
         <span class="handle" title="拖到上方 tab 即可归类">${I('grip')}</span>
-        <a class="who" href="${profileUrl(d)}" target="_blank">@${esc(d.competitor)}</a>
+        <a class="who" href="${profileUrl(d)}" target="_blank">${esc(who(d))}</a>
         <span class="badge p${d.plat}">${PLAT_LABEL[d.plat] || d.plat}</span>
         <span class="badge">${d.type || '-'}</span>
         ${days !== null && days <= 7 ? '<span class="badge bnew">' + I('star') + '新帖</span>' : ''}
@@ -719,7 +763,7 @@ function card(d, idx) {
     navigator.clipboard.writeText(d.my).then(() => toast('✓ 我的改写稿已复制', true));
   el.querySelector('.brief').onclick = () => {
     const NL = String.fromCharCode(10);
-    const parts = ['🎬 爆款参考 ' + (PLAT_LABEL[d.plat] || d.plat) + ' @' + d.competitor + ((d.x || 0) >= 2 ? '(自家平均 ×' + d.x + ')' : ''),
+    const parts = ['🎬 爆款参考 ' + (PLAT_LABEL[d.plat] || d.plat) + ' ' + who(d) + ((d.x || 0) >= 2 ? '(自家平均 ×' + d.x + ')' : ''),
       '📊 🔥' + d.score + ' | ER ' + d.er + '% | ❤️ ' + (d.likes > 0 ? fmt(d.likes) : '隐藏') +
       ' | 💬 ' + fmt(d.comments) + (d.views ? ' | ▶️ ' + fmt(d.views) : '') + (d.saves ? ' | 🔖 ' + fmt(d.saves) : '') +
       (d.shares ? ' | ↗️ ' + fmt(d.shares) : '') + ' | 👥 ' + fmt(d.followers) + (ago ? ' | ' + ago : ''),
@@ -1097,7 +1141,7 @@ TEAM_TEMPLATE = """<!DOCTYPE html>
       <ol>
         <li>打开 Supabase「<b>competitors</b>」表,加一行</li>
         <li><b>Username</b>:贴账号名或 IG <b>主页</b>链接都行(带 ?igsh= 参数没关系;不要贴帖子链接)</li>
-        <li><b>Tracker</b>:Instagram 填 <code>IG</code>,Facebook 专页填 <code>FB</code>(贴专页链接也可以),TikTok 填 <code>TT</code>(贴账号名或主页链接)</li>
+        <li><b>Tracker</b>:Instagram 填 <code>IG</code>,Facebook 专页填 <code>FB</code>(贴专页链接也可以),TikTok 填 <code>TT</code>(贴账号名或主页链接),小红书填 <code>XHS</code>(贴博主<b>主页</b>链接:网页版的 <code>xiaohongshu.com/user/profile/…</code>,或 App 里「分享 → 复制链接」的 <code>xhslink.com</code> 短链接;不要贴笔记链接)</li>
         <li><b>Active</b>:打勾✅ — <b>没勾不会抓</b></li>
         <li>每周一自动生效;停止追踪 = 取消勾,不用删行</li>
       </ol>
@@ -1227,7 +1271,7 @@ async function setStatus(d, val) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     d.status = val;
     cacheStatus(d.id, val);
-    toast('✓ @' + d.competitor + ' → ' + val, true);
+    toast('✓ ' + (d.name || ('@' + d.competitor)) + ' → ' + val, true);
   } catch (e) {
     toast('失败: ' + e.message, false);
   }
@@ -1242,6 +1286,7 @@ function pillBtn(cls, icon, label) {
 function profileUrl(d) {
   if (d.plat === 'FB') return /^\\d+$/.test(d.competitor) ? 'https://www.facebook.com/profile.php?id=' + d.competitor : 'https://www.facebook.com/' + d.competitor;
   if (d.plat === 'TT') return 'https://www.tiktok.com/@' + d.competitor;
+  if (d.plat === 'XHS') return 'https://www.xiaohongshu.com/user/profile/' + d.competitor;
   return 'https://www.instagram.com/' + d.competitor + '/';
 }
 
@@ -1258,7 +1303,7 @@ function renderWork() {
   if (!shoot.length) sl.innerHTML = '<div class="none">队列是空的 — Marketer 去爆款雷达挑几条拖进「拍摄中」</div>';
   shoot.forEach(d => {
     const r = document.createElement('div'); r.className = 'row';
-    r.innerHTML = '<a class="who2" href="' + profileUrl(d) + '" target="_blank">' + (d.plat === 'FB' ? 'FB ' : d.plat === 'TT' ? 'TikTok ' : '') + '@' + esc(d.competitor) + '</a>'
+    r.innerHTML = '<a class="who2" href="' + profileUrl(d) + '" target="_blank">' + (d.plat === 'FB' ? 'FB ' : d.plat === 'TT' ? 'TikTok ' : d.plat === 'XHS' ? '小红书 ' : '') + esc(d.name || ('@' + d.competitor)) + '</a>'
       + ((d.x || 0) >= 2 ? '<span class="xb">×' + d.x + '</span>' : '')
       + '<span class="hookline">' + esc(firstLine(d.caption)) + '</span>'
       + '<a class="pill" href="' + d.url + '" target="_blank">' + I('ext') + '原帖</a>'
@@ -1276,7 +1321,7 @@ function renderWork() {
   picks.forEach(d => {
     const r = document.createElement('div'); r.className = 'row';
     r.innerHTML = '<span class="xb">×' + d.x + '</span>'
-      + '<a class="who2" href="' + profileUrl(d) + '" target="_blank">' + (d.plat === 'FB' ? 'FB ' : d.plat === 'TT' ? 'TikTok ' : '') + '@' + esc(d.competitor) + '</a>'
+      + '<a class="who2" href="' + profileUrl(d) + '" target="_blank">' + (d.plat === 'FB' ? 'FB ' : d.plat === 'TT' ? 'TikTok ' : d.plat === 'XHS' ? '小红书 ' : '') + esc(d.name || ('@' + d.competitor)) + '</a>'
       + '<span class="hookline">' + esc(firstLine(d.caption))
       + '<small>🔥' + d.score + ' · ER ' + d.er + '% · 💬' + fmt(d.comments) + '</small></span>'
       + '<a class="pill" href="' + d.url + '" target="_blank">' + I('ext') + '原帖</a>'

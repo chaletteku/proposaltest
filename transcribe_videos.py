@@ -75,9 +75,11 @@ def download(url, path):
 
 
 def is_page_link(url):
-    """Facebook / TikTok give a post link, not an mp4 — those go through yt-dlp."""
+    """Facebook / TikTok (and 小红书 notes without a direct mp4) give a post link,
+    not an mp4 — those go through yt-dlp."""
     host = urllib.parse.urlparse(url or "").netloc.lower()
-    return any(h in host for h in ("facebook.com", "fb.watch", "fb.com", "tiktok.com"))
+    return any(h in host for h in ("facebook.com", "fb.watch", "fb.com", "tiktok.com",
+                                   "xiaohongshu.com", "xhslink.com"))
 
 
 class Gone(Exception):

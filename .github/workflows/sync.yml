@@ -14,6 +14,14 @@ on:
         description: "这一次 TikTok 每个账号抓几条(留空 = 照平常,预设 20)"
         type: string
         default: ""
+      xhs_only:
+        description: "只抓 小红书(不重抓 IG / FB / TikTok,省 Apify 额度)"
+        type: boolean
+        default: false
+      xhs_limit:
+        description: "这一次 小红书 每个账号抓几条(留空 = 照平常,预设 10)"
+        type: string
+        default: ""
 
 jobs:
   sync:
@@ -24,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Sync competitors
-        if: ${{ !inputs.tiktok_only }}
+        if: ${{ !inputs.tiktok_only && !inputs.xhs_only }}
         env:
           TRACKER: IG
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
@@ -34,7 +42,7 @@ jobs:
       # Facebook 专页:competitors 表里 tracker = 'FB' 的才会抓;一个都没有就直接跳过,不花钱。
       # FB 出错不挡 IG —— 后面的转录/拆解/网页照样跑。
       - name: Sync Facebook pages
-        if: ${{ !inputs.tiktok_only }}
+        if: ${{ !inputs.tiktok_only && !inputs.xhs_only }}
         continue-on-error: true
         env:
           TRACKER: FB
@@ -46,6 +54,7 @@ jobs:
       # TikTok 账号:competitors 表里 tracker = 'TT' 的才会抓;一个都没有就直接跳过,不花钱。
       # TikTok 按条收费,所以预设每个账号只抓最新 20 条(想多抓:Variables 加 TT_RESULTS_LIMIT)。
       - name: Sync TikTok accounts
+        if: ${{ !inputs.xhs_only }}
         continue-on-error: true
         env:
           TRACKER: TT
@@ -55,4 +64,19 @@ jobs:
           RESULTS_LIMIT: ${{ inputs.tiktok_limit || vars.TT_RESULTS_LIMIT || '20' }}
           TT_MAX_USD: ${{ vars.TT_MAX_USD }}
           DAYS_BACK: ${{ vars.TT_DAYS_BACK || vars.DAYS_BACK }}
+        run: python sync_content.py
+      # 小红书账号:competitors 表里 tracker = 'XHS' 的才会抓;一个都没有就直接跳过,不花钱。
+      # 小红书按条收费($0.004/条),所以预设每个账号只抓最新 10 条(想多抓:Variables 加 XHS_RESULTS_LIMIT)。
+      # 粉丝数每个账号 $0.03,查一次沿用 28 天。整次运行花到 XHS_MAX_USD(预设 $0.75)就自动停。
+      - name: Sync Xiaohongshu accounts
+        if: ${{ !inputs.tiktok_only }}
+        continue-on-error: true
+        env:
+          TRACKER: XHS
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RESULTS_LIMIT: ${{ inputs.xhs_limit || vars.XHS_RESULTS_LIMIT || '10' }}
+          XHS_MAX_USD: ${{ vars.XHS_MAX_USD }}
+          DAYS_BACK: ${{ vars.XHS_DAYS_BACK || vars.DAYS_BACK }}
         run: python sync_content.py

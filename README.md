@@ -1,6 +1,6 @@
 # 📡 爆款雷达 · 网页版(不用碰终端)
 
-每周自动抓竞对 IG + FB + TikTok 爆款 → 转录口播 → AI 拆解 → **改写成你自己语气的口播稿** → 生成可拖拽管理的 dashboard。
+每周自动抓竞对 IG + FB + TikTok + 小红书 爆款 → 转录口播 → AI 拆解 → **改写成你自己语气的口播稿** → 生成可拖拽管理的 dashboard。
 
 **这个版本全程在网页上点鼠标就能装好,不用打任何指令。** 照下面 6 步走,约 20 分钟。
 
@@ -288,3 +288,68 @@ Apify 免费方案每月 $5,IG + FB + TikTok 是**一起算**的。
 **🔒 已经帮你锁了上限**:TikTok 每跑一次最多花 **$0.75**,到了 Apify 会自动停,不会多扣。一个月四次最多 $3,加上 IG / FB 还在免费的 $5 里面。账号太多超过上限时,系统会自动改成每个账号少抓几条(日志里会写),不会报错。
 
 真的想抓更多:Variables 加 `TT_MAX_USD`(例:`1.5`)—— 但这样就可能超出免费额度。建议 TikTok 先放 3–5 个。
+
+---
+
+## ➕ 加 小红书 竞对(同一个网页,多一个 小红书 分页)
+
+跟 FB / TikTok 一样**不用另外装**,也不用加新钥匙 —— 同一个 Apify / Supabase / Gemini。
+
+1. Supabase → **SQL Editor** → New query,贴这段(换成你要追踪的小红书博主)→ **Run**:
+
+   ```sql
+   -- 让数据库存得下 收藏 / 分享 / 账号昵称(只需跑一次,重跑也没事)
+   alter table posts add column if not exists views  bigint;
+   alter table posts add column if not exists shares integer;
+   alter table posts add column if not exists saves  integer;
+   alter table posts add column if not exists author_name text;
+
+   insert into competitors (username, tracker, active) values
+     ('https://www.xiaohongshu.com/user/profile/博主1的ID', 'XHS', true),
+     ('https://xhslink.com/m/博主2的短链接', 'XHS', true)
+   on conflict do nothing;
+   ```
+
+   - `tracker` 一定填 **`XHS`**(大写)
+   - `username` 贴博主的**主页链接**,两种都可以:
+     - 电脑网页版:打开博主主页,复制网址(`xiaohongshu.com/user/profile/…`)
+     - 手机 App:博主主页右上角 **··· → 复制链接**(`xhslink.com/…` 短链接)。第一次同步时系统会自动换成正式主页链接存回表里
+   - ❌ 不要贴**笔记**链接,不要只填**昵称**(小红书昵称会重名,系统认不出是谁)
+   - 只抓得到**公开账号**
+
+2. 仓库 → **Actions** → **Sync Content** → **Run workflow** → 把 **只抓 小红书** 打勾 → 绿色 Run workflow。跑完后面几个自动接力,网页上方会多一个 **小红书** 切换(有小红书笔记才会出现),卡片上有 `小红书` 标签。
+
+| 想调的 | 怎么做 |
+|---|---|
+| 每个账号抓几条 | Variables 加 `XHS_RESULTS_LIMIT`(**预设 10**)—— 直接影响 Apify 花费 |
+| 只重抓 小红书(不动 IG / FB / TikTok) | Run workflow 时把 **只抓 小红书** 打勾 |
+| 只想试抓几条 | Run workflow 时在 **这一次 小红书 每个账号抓几条** 填数字(例:`3`),只影响这一次 |
+| 博主发得少、60 天内没东西 | Variables 加 `XHS_DAYS_BACK`(例:`180`)—— 只放宽小红书的回看天数,不额外花钱 |
+| 停一个小红书账号 | Supabase → competitors → 那一行 `active` 取消勾 |
+| 按收藏数排 | 网页排序选 **按 收藏数** |
+
+**小红书跟 IG 的差别**
+
+- 小红书**没有官方播放器**,所以卡片显示的是**封面图**,点封面(或卡片右下的 ↗)开小红书原帖看。封面会存一份到你的 Supabase Storage(`covers` 公开桶,自动建),所以不会过期
+- 卡片上显示的是博主**昵称**;笔记的**标题**当作 Hook(粗体那一行),下面是正文
+- 卡片多两个数字:**🔖 收藏数、↗ 分享数**。小红书不公开播放数,所以没有 ▶
+- 🔥 Viral Score 和「爆款倍数」公式跟 IG 一样:(赞 + 评论×3) ÷ 粉丝,每个账号跟**自己**的中位数比
+- 视频笔记会转录成口播稿;图文笔记没有口播稿,AI 拆解和「我的稿」用标题 + 正文做
+- 置顶的旧笔记会被 60 天规则丢掉
+- 小红书那一步出错不会挡住 IG / FB / TikTok
+
+**💰 小红书花多少钱**
+
+小红书的 Apify 抓取器**按条收费**:每条笔记 $0.004;另外每个账号查一次粉丝数 $0.03(**查一次沿用 28 天**,不是每周收)。
+
+| 追踪几个账号 | 每周一次(每个 10 条) | 一个月(含粉丝数) |
+|---|---|---|
+| 3 个 | 约 $0.12 | 约 $0.6 |
+| 5 个 | 约 $0.20 | 约 $1.0 |
+| 10 个 | 约 $0.40 | 约 $1.9 |
+
+Apify 免费方案每月 $5,IG + FB + TikTok + 小红书是**一起算**的 —— 四个平台都开满很容易超,建议小红书先放 3–5 个,或把 TikTok 的账号减一些。
+
+**🔒 已经帮你锁了上限**:小红书每跑一次最多花 **$0.75**,到了 Apify 会自动停。账号太多超过上限时,系统会自动改成每个账号少抓几条(日志里会写),不会报错。想抓更多:Variables 加 `XHS_MAX_USD`(例:`1.5`)。
+
+> ⚠️ 小红书抓取器是 Apify 上的第三方工具(`vulnv/xiaohongshu-scraper`),不是 Apify 官方出的。哪天它失效了,到 Variables 加 `XHS_ACTOR` 换另一个同类工具即可(栏位名可能要对一下,看 Sync Content 日志里 `fields:` 那一行)。
