@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       xhs_limit:
-        description: "这一次 小红书 每个账号抓几条(留空 = 照平常,预设 10)"
+        description: "这一次 小红书 每个账号抓几条(留空 = 照平常,预设 10;最少 5)"
         type: string
         default: ""
 
@@ -66,8 +66,8 @@ jobs:
           DAYS_BACK: ${{ vars.TT_DAYS_BACK || vars.DAYS_BACK }}
         run: python sync_content.py
       # 小红书账号:competitors 表里 tracker = 'XHS' 的才会抓;一个都没有就直接跳过,不花钱。
-      # 小红书按条收费($0.004/条),所以预设每个账号只抓最新 10 条(想多抓:Variables 加 XHS_RESULTS_LIMIT)。
-      # 粉丝数每个账号 $0.03,查一次沿用 28 天。整次运行花到 XHS_MAX_USD(预设 $0.75)就自动停。
+      # 小红书按条收费($0.003/条 + 每个账号 $0.02),所以预设每个账号只抓最新 10 条(想多抓:Variables 加 XHS_RESULTS_LIMIT)。
+      # 整次运行预算 XHS_MAX_USD(预设 $0.75),超过会自动少抓。
       - name: Sync Xiaohongshu accounts
         if: ${{ !inputs.tiktok_only }}
         continue-on-error: true
@@ -78,5 +78,6 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           RESULTS_LIMIT: ${{ inputs.xhs_limit || vars.XHS_RESULTS_LIMIT || '10' }}
           XHS_MAX_USD: ${{ vars.XHS_MAX_USD }}
+          XHS_NOTES_PER_RUN: ${{ vars.XHS_NOTES_PER_RUN }}
           DAYS_BACK: ${{ vars.XHS_DAYS_BACK || vars.DAYS_BACK }}
         run: python sync_content.py
