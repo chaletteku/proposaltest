@@ -604,6 +604,11 @@ def xhs_by_comp(posts, followers_map, names_map, today):
             video_url = None
         is_video = kind == "video" or bool(video_url)
         url = _pick(p, "url", "note_url") or f"https://www.xiaohongshu.com/explore/{nid}"
+        tok = str(_pick(p, "xsecToken", "xsec_token") or "")
+        if tok and "xsec_token" not in url:
+            # without the token the web link often answers "当前笔记暂时无法浏览"
+            url += (("&" if "?" in url else "?") + "xsec_token="
+                    + urllib.parse.quote(tok, safe="=") + "&xsec_source=pc_user")
         cover = _pick(p, "coverUrl", "cover_url", "cover") or (imgs[0] if imgs else None)
         if isinstance(cover, dict):
             cover = _pick(cover, "url", "url_default", "url_pre")
