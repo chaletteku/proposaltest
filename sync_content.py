@@ -645,14 +645,18 @@ def xhs_by_comp(posts, followers_map, names_map, today):
 def xhs_known_covers():
     """Covers earlier runs already copied to Supabase Storage (not fetched twice)."""
     try:
-        rows = sb("posts?select=post_id,thumbnail_url&tracker=eq.XHS"
+        rows = sb("posts?select=post_id,competitor,followers,thumbnail_url&tracker=eq.XHS"
                   "&order=last_synced.desc.nullslast&limit=1000")
     except Exception as exc:
         print(f"  NOTE: could not read earlier 小红书 rows ({exc})")
-        return {}
+        return {}, {}
     mark = f"/storage/v1/object/public/{XHS_COVER_BUCKET}/"
-    return {r["post_id"]: r["thumbnail_url"] for r in rows
-            if mark in (r.get("thumbnail_url") or "")}
+    known = {}
+    for r in rows:
+        known[r.get("competitor")] = max(known.get(r.get("competitor"), 0),
+                                         int(r.get("followers") or 0))
+    return ({r["post_id"]: r["thumbnail_url"] for r in rows
+             if mark in (r.get("thumbnail_url") or "")}, known)
 
 
 def _storage(path, method="POST", body=None, headers=None):
@@ -889,7 +893,7 @@ def main():
         print(f"  预计花费 <= ${cost(len(names), per):.2f}(上限 ${cap:.2f})· "
               f"每个账号最新 {per} 条 · 分 {-(-len(names) // group)} 次抓")
 
-        have_covers = xhs_known_covers()
+        have_covers, known_fol = xhs_known_covers()
         followers, names_map, notes, spent = {}, {}, [], 0.0
         for i in range(0, len(names), group):
             chunk = names[i:i + group]
@@ -912,6 +916,9 @@ def main():
                     continue
                 u = xhs_row_uid(it)
                 c = _int(_pick(it, "followers", "fans", "followerCount", "followersCount"))
+                if kind == "creator":
+                    print(f"  creator {u}: followers={it.get('followers')!r} "
+                          f"notes={it.get('notes')!r} name={it.get('name')!r}")
                 if u and c:
                     followers[u] = c
                 nick = str(_pick(it, "name", "nickname", "userName") or "").strip()
@@ -924,6 +931,18 @@ def main():
                     one = next((x for x in items if x.get("type") == kind), None)
                     if one:
                         print(f"  {kind} fields: {sorted(one.keys())}")
+        # The scraper sometimes answers with a rounded placeholder (5,747 -> 1,000).
+        # The note rows carry their own copy; take the larger, and never accept a
+        # sudden big drop against what earlier runs stored.
+        for n in notes:
+            u, c = xhs_row_uid(n), _int(n.get("creatorFollowers"))
+            if u and c > followers.get(u, 0):
+                followers[u] = c
+        for u in names:
+            old, new = known_fol.get(u, 0), followers.get(u, 0)
+            if old and new < old * 0.6:
+                print(f"  NOTE: {u} 粉丝数这次回传 {new:,},之前是 {old:,} —— 看起来不对,沿用之前的。")
+                followers[u] = old
         print(f"  scraped {len(notes)} notes from {len(names)} accounts "
               f"(<= {per}/account, last {DAYS_BACK} days) · "
               f"followers for {sum(1 for u in names if u in followers)}/{len(names)}")
