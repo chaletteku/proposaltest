@@ -259,6 +259,7 @@ Supabase 左下角 **Settings → API Keys**,复制三样(先放记事本):
 | 每个账号抓几条 | Variables 加 `TT_RESULTS_LIMIT`(**预设 20**,不跟 `RESULTS_LIMIT`)—— 直接影响 Apify 花费 |
 | 只重抓 TikTok(不动 IG / FB) | Run workflow 时把 **只抓 TikTok** 打勾 —— 不会再花 IG / FB 那一份钱 |
 | 只想试抓几条 | Run workflow 时在 **这一次 TikTok 每个账号抓几条** 填数字(例:`2`),只影响这一次 |
+| TikTok 账号发得少、60 天内没东西 | Variables 加 `TT_DAYS_BACK`(例:`180`)—— 只放宽 TikTok 的回看天数,IG / FB 不变,不额外花钱 |
 | 停一个 TikTok 账号 | Supabase → competitors → 那一行 `active` 取消勾 |
 | 按播放数排 | 网页排序选 **按 播放数 (TikTok)** |
 

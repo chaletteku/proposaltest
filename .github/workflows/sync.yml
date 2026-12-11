@@ -54,4 +54,5 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           RESULTS_LIMIT: ${{ inputs.tiktok_limit || vars.TT_RESULTS_LIMIT || '20' }}
           TT_MAX_USD: ${{ vars.TT_MAX_USD }}
+          DAYS_BACK: ${{ vars.TT_DAYS_BACK || vars.DAYS_BACK }}
         run: python sync_content.py
