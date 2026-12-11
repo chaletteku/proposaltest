@@ -876,7 +876,7 @@ def main():
                   f"之后 {XHS_FOLLOWER_DAYS} 天内沿用,不重复收费)")
             profs = run_actor(token, XHS_ACTOR,
                               {"operation": "user_profile",
-                               "userUrls": [xhs_profile_url(u) for u in need]},
+                               "userUrls": list(need)},
                               "小红书 profiles", max_usd=cap)
             for pr in profs:
                 u = xhs_row_uid(pr)
@@ -901,7 +901,7 @@ def main():
                   f"或在 Variables 把 XHS_MAX_USD 调高(会多花 Apify 额度)。")
         posts = run_actor(token, XHS_ACTOR,
                           {"operation": "user_notes",
-                           "userUrls": [xhs_profile_url(u) for u in names],
+                           "userUrls": list(names),
                            "maxItems": per},
                           "小红书 notes", max_usd=left)
         notes = [p for p in posts if (p.get("record_type") or "note") == "note"]
