@@ -1,0 +1,32 @@
+name: Add Competitor
+
+# 加一个竞对,不用碰 SQL:Actions → Add Competitor → Run workflow → 贴主页链接。
+# 加完不会马上抓 —— 等每周自动同步,或自己去跑一次 Sync Content。
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: "竞对【主页】链接(小红书 / TikTok / FB / IG);IG 也可以只填账号名"
+        type: string
+        required: true
+      tracker:
+        description: "平台(贴链接的话不用选,会自动认)"
+        type: choice
+        default: "自动"
+        options: ["自动", "IG", "FB", "TT", "XHS"]
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Add competitor
+        env:
+          LINK: ${{ inputs.link }}
+          TRACKER: ${{ inputs.tracker != '自动' && inputs.tracker || '' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python add_competitor.py
